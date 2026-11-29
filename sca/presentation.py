@@ -85,19 +85,60 @@ def view_result(result: ScanResult) -> ScanResult:
 def _key_danger(view: ScanResult, result: ScanResult) -> None:
     """Write the danger of every key and the result of its live test (kept with the scan)
     into the inventory of the report copy, so that reports show them next to each key."""
-    from . import keyrisk
+    from . import keychecks, keyrisk
     from .flutter.context import APP_KINDS
     apis = (view.app or {}).get("apis")
     if not isinstance(apis, dict):
         return
     is_app = (view.app or {}).get("kind") in APP_KINDS or bool(apis.get("is_app"))
     checks = result.key_checks if isinstance(result.key_checks, dict) else {}
+    # Resolve retained checks by identity, never by reversing a masked prefix/suffix.
+    # A legacy same-location ref may name several keys; leave that label unresolved.
+    values_by_ref = {}
+    if apis.get("values_visible"):
+        for item in apis.get("keys") or []:
+            if not isinstance(item, dict) or not isinstance(item.get("value"), str) or not item["value"]:
+                continue
+            for ref in (keyrisk.key_ref(item), keyrisk.legacy_key_ref(item)):
+                values_by_ref.setdefault(ref, set()).add(item["value"])
+    full_values = {ref: next(iter(values)) for ref, values in values_by_ref.items() if len(values) == 1}
+    display_checks = {}
+    for ref, record in checks.items():
+        check = keychecks.normalize_check(deepcopy(record))
+        if not check:
+            continue
+        if apis.get("values_visible"):
+            check.pop("masked", None)
+            check["value_available"] = ref in full_values
+            if ref in full_values:
+                check["value"] = full_values[ref]
+        display_checks[ref] = check
+    view.key_checks = deepcopy(display_checks)
     for item in apis.get("keys") or []:
         if not isinstance(item, dict):
             continue
-        check = checks.get(keyrisk.key_ref(item))
-        assessment = keyrisk.assess(item, check, is_app=is_app)
+        check = keyrisk.lookup_check(item, display_checks, apis.get("keys") or [])
+        if check and apis.get("values_visible") and not check.get("value_available"):
+            check = None
+        assessment = keyrisk.assess(item, check, is_app=is_app,
+                                    value=str(item.get("value") or ""))
         item["danger"] = "%.1f/10 %s" % (assessment["danger"], assessment["level"])
         item["damage"] = "; ".join(d[0].split(":")[0] for d in assessment["damage"])
         item["live_test"] = ("%s (%s)" % (check.get("status"), check.get("checked_at", ""))
                              if check else "not tested")
+        if check:
+            item["check"] = check
+            operations = ["%s: %s%s" % (probe.get("service") or probe.get("operation") or "Operation",
+                            probe.get("outcome") or "inconclusive",
+                            " (HTTP %s)" % probe["http_status"] if probe.get("http_status") is not None else "")
+                          for probe in check.get("probes", [])]
+            if operations:
+                item["live_test"] += "; " + "; ".join(operations)
+    if checks:
+        apis["check_summary"] = keychecks.summarize_checks(checks.values())
+        apis["check_probes"] = [
+            {**probe, "key": str(full_values.get(ref) or record.get("endpoint") or ref),
+             "checked_at": str(record.get("checked_at") or "")}
+            for ref, record in display_checks.items()
+            for probe in record.get("probes", [])
+        ]

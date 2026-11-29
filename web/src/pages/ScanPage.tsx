@@ -4,6 +4,7 @@ import { api, eventText, followJob, q } from "../api";
 import { Icon } from "../icons";
 import { getLang, LANGUAGE_NAMES, num, pick, t, when } from "../i18n";
 import { useApp, useLoad } from "../store";
+import { forgetScan, restoreScan, startScan, type ActiveScan } from "../scanSession";
 import type { Detection, Job, JobEvent, ScanOption } from "../types";
 import { Badge, Button, ErrorBox, Notice, Spinner, Switch, basename, useDebounced } from "../ui";
 
@@ -47,13 +48,17 @@ export function StackChips({ detection }: { detection: Pick<Detection, "stack"> 
   );
 }
 
-interface Running {
-  job: string;
+interface Running extends ActiveScan {
   progress: number;
   steps: JobEvent[];
   current: string;
   state: Job["state"];
   error: string;
+  retryable: boolean;
+}
+
+function initialRunning(scan: ActiveScan): Running {
+  return { ...scan, progress: 0, steps: [], current: t("Starting…"), state: "running", error: "", retryable: false };
 }
 
 export function ScanPage() {
@@ -73,12 +78,28 @@ export function ScanPage() {
   const [values, setValues] = useState<Record<string, unknown>>(readOptions);
   const [save, setSave] = useState(true);
   const [running, setRunning] = useState<Running | null>(null);
+  const [restoring, setRestoring] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
   const stop = useRef({ stopped: false });
+  const launching = useRef(false);
+  const tracking = useRef(false);
   const options = useLoad(() => api.get<ScanOption[]>("/api/scan-options"), []);
   const debounced = useDebounced(target.trim(), 450);
 
-  useEffect(() => () => { stop.current.stopped = true; }, []);
+  useEffect(() => {
+    const signal = { stopped: false };
+    stop.current = signal;
+    restoreScan().then((scan) => {
+      if (signal.stopped) return;
+      if (scan) {
+        setTarget(scan.target);
+        setRunning(initialRunning(scan));
+        void track(scan, signal);
+      }
+      setRestoring(false);
+    });
+    return () => { signal.stopped = true; };
+  }, []);
 
   useEffect(() => {
     try { localStorage.setItem("sca.target", target); } catch { /* ignore */ }
@@ -145,18 +166,33 @@ export function ScanPage() {
   }
 
   async function analyze(path = target.trim()) {
-    if (!path) return;
+    if (!path || restoring || running || launching.current) return;
+    launching.current = true;
     const chosen: Record<string, unknown> = {};
     for (const option of options.data || []) {
       if (option.available === false || option.key === "save_scan") continue;
       chosen[option.key] = effective(option);
     }
-    stop.current = { stopped: false };
-    setRunning({ job: "", progress: 0, steps: [], current: t("Starting…"), state: "running", error: "" });
+    const signal = stop.current;
+    setRunning(initialRunning({ job: "", target: path }));
     try {
-      const { job } = await api.post<{ job: string }>("/api/scans", { target: path, options: chosen, save: features.history !== false && save, lang: getLang() });
-      setRunning((r) => r && { ...r, job });
-      const final = await followJob(job, (state, fresh) => {
+      const scan = await startScan(path, chosen, features.history !== false && save, getLang());
+      if (signal.stopped) return;
+      setRunning(initialRunning(scan));
+      await track(scan, signal);
+    } catch (error) {
+      if (!signal.stopped) setRunning((r) => r && { ...r, state: "failed", error: (error as Error).message });
+    } finally {
+      launching.current = false;
+    }
+  }
+
+  async function track(scan: ActiveScan, signal: { stopped: boolean }) {
+    if (tracking.current || signal.stopped) return;
+    tracking.current = true;
+    try {
+      const final = await followJob(scan.job, (state, fresh) => {
+        if (signal.stopped) return;
         setRunning((r) => {
           if (!r) return r;
           const steps = [...r.steps];
@@ -167,7 +203,9 @@ export function ScanPage() {
           }
           return { ...r, progress: state.progress, steps: steps.slice(-80), current, state: state.state, error: state.error || "" };
         });
-      }, stop.current);
+      }, signal);
+      if (signal.stopped) return;
+      forgetScan(scan.job);
       if (final.state === "done" && final.result?.sid) {
         const sid = String(final.result.sid);
         setSid(sid);
@@ -177,10 +215,21 @@ export function ScanPage() {
         setRunning(null);
       }
     } catch (error) {
-      if ((error as { code?: string }).code !== "stopped") {
-        setRunning((r) => (r ? { ...r, state: "failed", error: (error as Error).message } : r));
-      }
+      if (signal.stopped || (error as { code?: string }).code === "stopped") return;
+      const status = (error as { status?: number }).status;
+      const retryable = status !== 403 && status !== 404;
+      if (!retryable) forgetScan(scan.job);
+      setRunning((r) => r && { ...r, state: "failed", error: (error as Error).message, retryable });
+    } finally {
+      tracking.current = false;
     }
+  }
+
+  function retryTracking() {
+    if (!running?.job) return;
+    const scan = { job: running.job, target: running.target };
+    setRunning(initialRunning(scan));
+    void track(scan, stop.current);
   }
 
   async function cancel() {
@@ -191,15 +240,17 @@ export function ScanPage() {
     const pct = Math.round(running.progress * 100);
     return (
       <div className="page" style={{ maxWidth: 900 }}>
-        <div className="page-head"><div className="grow"><h1>{t("Analyzing {0}", basename(target))}</h1><p className="ltr small">{target}</p></div></div>
+        <div className="page-head"><div className="grow"><h1>{t("Analyzing {0}", basename(running.target))}</h1><p className="ltr small">{running.target}</p></div></div>
         <div className="card card-pad stack-12">
-          <div className="row"><strong className="grow">{running.state === "failed" ? t("The scan failed") : t("{0}% done", pct)}</strong>
+          <div className="row"><strong className="grow">{running.retryable ? t("Scan progress unavailable") : running.state === "failed" ? t("The scan failed") : t("{0}% done", pct)}</strong>
             {running.state === "running" && <Button icon="stop" onClick={cancel}>{t("Stop")}</Button>}
-            {running.state === "failed" && <Button onClick={() => setRunning(null)}>{t("Back")}</Button>}
+            {running.retryable && <Button icon="refresh" onClick={retryTracking}>{t("Resume tracking")}</Button>}
+            {running.state === "failed" && !running.retryable && <Button onClick={() => setRunning(null)}>{t("Back")}</Button>}
           </div>
           <div className="progress"><div style={{ width: `${pct}%` }} /></div>
           {running.state === "running" && <div className="row small dim"><Spinner /><span className="ellipsis grow">{running.current}</span></div>}
           <ErrorBox error={running.error} />
+          {running.retryable && <p className="small dim">{t("The scan may still be running. Resume tracking to reconnect without starting another scan.")}</p>}
           <div className="steps">
             {running.steps.map((step, index) => {
               const last = index === running.steps.length - 1 && running.state === "running";
@@ -219,7 +270,7 @@ export function ScanPage() {
 
   const kindLabel = detection?.kind === "app" ? t("Android app file") : detection?.kind === "file" ? t("Single file") : detection?.kind === "folder" ? t("Project folder") : "";
   const languages = Object.entries(detection?.stack?.languages || {}).slice(0, 8);
-  const canScan = !!target.trim() && (!detection || detection.exists) && !uploading;
+  const canScan = !restoring && !!target.trim() && (!detection || detection.exists) && !uploading;
 
   return (
     <div className="page" style={{ maxWidth: 1080 }}>
@@ -294,6 +345,7 @@ export function ScanPage() {
 
         <div className="row">
           <Button kind="primary" size="lg" icon="play" disabled={!canScan} onClick={() => analyze()}>{t("Analyze")}</Button>
+          {restoring && <span className="row small dim"><Spinner />{t("Checking for an active scan…")}</span>}
           {features.history !== false && <Switch checked={save} onChange={setSave} label={t("Keep in history")} />}
           <span className="spacer" />
           <Button kind="ghost" icon="settings" onClick={() => setShowOptions(!showOptions)}>

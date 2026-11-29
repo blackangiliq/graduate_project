@@ -581,14 +581,19 @@ def test_key_inventory_and_key_tests(client, tmp_path, monkeypatch):
     assert client.get("/api/scans/%s" % sid)["has_inventory"] is True
     inventory = client.get("/api/scans/%s/inventory" % sid)
     text = json.dumps(inventory)
-    assert GOOGLE_KEY not in text and GITHUB_TOKEN not in text      # never the values
+    assert GOOGLE_KEY in text and GITHUB_TOKEN in text      # explicitly local inventory
     keys = {k["provider"]: k for k in inventory["keys"]}
     assert keys["google"]["testable"] and keys["google"]["tests"][0] == "google"
     assert keys["google"]["masked"].startswith("AIza") and "*" in keys["google"]["masked"]
+    assert keys["google"]["value"] == GOOGLE_KEY and keys["google"]["value_available"]
+    from sca.web import views
+    masked = views.inventory_view(client.server.state.results.get(sid).result)
+    assert GOOGLE_KEY not in json.dumps(masked) and GITHUB_TOKEN not in json.dumps(masked)
+    assert all(not key["value_available"] for key in masked["keys"])
     assert keys["github"]["tests"] == ["token"] and keys["github"]["locations"][0]["line"] == 2
     assert inventory["firebase"]["targets"][0]["kind"] == "rtdb"
     download = client.get("/api/scans/%s/inventory/download" % sid)
-    assert GOOGLE_KEY.encode() not in download
+    assert GOOGLE_KEY in json.dumps(download)
 
     client.post("/api/scans/%s/keys/test" % sid, {}, expect=400)          # not authorized
     client.post("/api/scans/%s/keys/test" % sid, {"authorized": True, "keys": ["k99"]},
@@ -604,6 +609,8 @@ def test_key_inventory_and_key_tests(client, tmp_path, monkeypatch):
     statuses = {k["provider"]: k["status"] for k in result["keys"]}
     assert statuses == {"google": "invalid", "github": "invalid"}
     assert all(k["summary"] and k["masked"] for k in result["keys"])
+    assert result["counts"]["attempted"] == 4  # two keys + two observed DB paths
+    assert result["counts"]["succeeded"] == 0
     assert result["firebase"] and result["firebase"][0]["outcome"] == "anonymous_operation_denied"
     assert ("google", GOOGLE_KEY, ("geocoding",)) in calls          # the real value was used
     assert ("token", GITHUB_TOKEN, "github") in calls
@@ -617,6 +624,7 @@ def test_key_inventory_and_key_tests(client, tmp_path, monkeypatch):
     firebase_resource = again["resources"][0]
     assert firebase_resource["check"]["status"] == "invalid"
     assert firebase_resource["assessment"]["authenticated"] is True
+    assert again["check_summary"] == result["counts"]
 
     google_id, token_id = keys["google"]["id"], keys["github"]["id"]
     single = client.post("/api/scans/%s/keys/google" % sid,

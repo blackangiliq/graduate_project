@@ -115,6 +115,8 @@ class ScanResult:
     # results of the key checks, by key reference (sca.keyrisk.key_ref): the live test (if
     # any), its time, and the danger assessment; kept with the scan in the history
     key_checks: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    # Local, explicitly requested anonymous endpoint reads, separate from credential tests.
+    endpoint_checks: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     # Original evidence is separate from the analysis JSON. The local archive stores it
     # separately so reopening a scan can restore its source previews and visible values.
     decoded_files: Dict[str, "DecodedFile"] = field(default_factory=dict, repr=False,
@@ -158,6 +160,7 @@ class ScanResult:
             "app": self.app,
             "stack": self.stack,
             "key_checks": self.key_checks,
+            "endpoint_checks": self.endpoint_checks,
             "steps": [str(step) for step in self.steps],
             "findings": [f.to_dict() for f in self.findings],
         }

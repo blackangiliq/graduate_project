@@ -6,6 +6,7 @@ import { useApp, useLoad } from "../store";
 import type { HistoryItem } from "../types";
 import { SEVERITIES } from "../types";
 import { Badge, Button, Confirm, Empty, ErrorBox, Loading, basename, useDebounced } from "../ui";
+import { HistoryEndpointChecks } from "./results/Endpoints";
 
 const LIMIT = 25;
 
@@ -54,6 +55,7 @@ export function HistoryPage() {
         <div className="grow"><h1>{t("History")}</h1><p>{t("Every saved scan. Open one to see its findings again; reviews you made are kept.")}</p></div>
         <input className="input" style={{ maxWidth: 320 }} placeholder={t("Search by project or path…")} value={text} onChange={(e: Event) => { setText((e.target as HTMLInputElement).value); setOffset(0); }} />
       </div>
+      <HistoryEndpointChecks onFinished={data.reload} />
       <ErrorBox error={data.error} onRetry={data.reload} />
       {data.loading && !data.data ? <Loading /> : items.length ? (
         <>

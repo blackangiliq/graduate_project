@@ -81,10 +81,10 @@ analyzer (`SCA_DATA_DIR`, `SCA_LEARNED_DIR`, `SCA_ENV_FILE`, `SCA_LLM_*`).
                   "gitleaks": false}, "apk_tools": {"jadx": true, "apksigner": false}},
  "ai": {"configured": true, "label": "ollama/qwen2.5-coder:7b", "local": true,
         "preset": "ollama"},
- "rules": {"total": 626, "enabled": 599, "builtin": 261, "imported": 365, "learned": 0,
-           "custom": 0, "pattern": 295, "secret": 331, "edited": 0, "exclusions": 0,
-           "by_origin": {"builtin": {"total": 261, "enabled": 261}, "...": {}}},
- "facts": {"languages": 7, "extensions": 43, "rules": 599, "secrets": 342, "checks": 52,
+ "rules": {"total": 632, "enabled": 605, "builtin": 267, "imported": 365, "learned": 0,
+           "custom": 0, "pattern": 295, "secret": 337, "edited": 0, "exclusions": 0,
+           "by_origin": {"builtin": {"total": 267, "enabled": 267}, "...": {}}},
+ "facts": {"languages": 7, "extensions": 43, "rules": 605, "secrets": 348, "checks": 52,
            "engines": 7, "traced": 6},
  "languages": [{"id": "python", "name": "Python", "extensions": [".py"], "rules": 12,
                 "depth": "ast" | "flutter" | "traced" | "rules"}],
@@ -287,17 +287,22 @@ masked stored one): `{"present": true, "summary": {...}, "alerts": [{"level", "c
 "rule_id": "...", "cwe": "...", "count": 1, "dismissed": false,
 "claims": {...}}], "firebase": {"project": {...firebase facts...}, "targets":
 [{"kind": "rtdb", "target": "...", "path": "", "source": "...", "endpoint": "..."}]},
-"warnings": ["..."], "values_visible": true, "key_values_masked": true, "key_checks": true,
+"warnings": ["..."], "values_visible": true, "key_values_masked": false, "key_checks": true,
 "coverage": {...}, "truncated": {...}, "is_app": false}`.
-Key values are never sent to the client: every key value (and any text of the inventory
-that contains one) is replaced by its masked form; `id` refers to the value kept on the
-server. `tests` names the checks that can test the key (`google`: `google_key_check`;
+In local mode, a key with retained original evidence has `value` (the complete original)
+and `value_available: true`, alongside `masked`. Hosted views and legacy scans without
+original evidence do not expose an original value. Local configuration, environment,
+Firebase and address rows also show retained originals. The `secret` flag is a
+classification, not a visibility setting. Live-check response evidence stays redacted;
+requests refer to keys by `id`. `tests` names the checks that can test the key (`google`: `google_key_check`;
 `firebase`: the key belongs to the Firebase project; `token`: `token_check`). The fields
 of the key danger (`sca/keyrisk.py`):
 
 * `ref`: a stable reference of the key (`keyrisk.key_ref`: a hash of its rule, type,
-  service and first place), the same for the raw values of a fresh scan and the masked
-  values of a saved one; key test results are kept under it.
+  service, first place and `value_sha256`), the same for the raw values of a fresh scan
+  and the masked values of a saved one. Different values on the same line remain distinct.
+  Older location-only references are accepted only when unambiguous; key test results are
+  kept under the reference.
 * `rules`: every rule that reported the key (the inventory's rule first, then the rules of
   the findings at its places; at most 12). The dashboard shows them as links to the rules
   (**Detected by**).
@@ -308,7 +313,7 @@ of the key danger (`sca/keyrisk.py`):
   request can test it (a `tests` checker or a provider with a live check).
 * `assessment`: `keyrisk.assess()` with the kept test result: `{"danger": 8.0, "level":
   "critical" | "high" | "medium" | "low" | "info", "status": "valid" | "restricted" |
-  "invalid" | "error" | "not_testable" | "untested", "provider": "groq", "provider_name":
+  "invalid" | "public_only" | "error" | "not_testable" | "untested", "provider": "groq", "provider_name":
   "Groq", "category": "ai" | "code" | "cloud" | "payment" | "messaging" | "email" |
   "maps" | "data" | "monitoring" | "google" | "private_key" | "password" | "jwt" |
   "crypto" | "signing" | "generic", "impact": ["en", "ar"], "damage": [["en", "ar"]],
@@ -331,7 +336,7 @@ one per target of `firebase.targets`, each with the danger of the access without
 `resource` names the kind (Firebase Realtime Database, Firebase Storage bucket (listing),
 Firebase Storage object, Cloud Firestore document, Cloud Firestore collection).
 `assessment` is `keyrisk.assess_resource()` of the kept result (or "not tested"):
-`{"danger": 9.5, "level": "critical", "status": "valid", "authenticated": false,
+`{"danger": 6.0, "level": "medium", "status": "valid", "authenticated": false,
 "provider": "firebase", "provider_name": "Firebase", "service_name": ["en", "ar"],
 "category": "data", "impact": ["en", "ar"], "damage": [["en", "ar"]], "damage_kinds":
 ["data", "privacy"], "reasons": [["en", "ar"]], "testable": true, "no_check": ["", ""],
@@ -340,19 +345,26 @@ check (`sca/firebase_check.py`):
 
 | Outcome | `status` | `level` (danger) | Meaning |
 |---|---|---|---|
-| `anonymous_operation_allowed`, `anonymous_content_read_confirmed` | `valid` | critical (9.5) | no authentication required: open, anyone with the address reads the data |
-| `anonymous_operation_denied`, `anonymous_content_read_denied` | `invalid` | low (3.0) | authentication required: protected for this path |
+| `anonymous_operation_allowed` with no returned data | `valid` | info (1.0) | an empty response does not prove that a guessed resource exists |
+| `anonymous_operation_allowed` with names/metadata only | `valid` | low (2.0) | child names or object metadata were returned, without record/file contents |
+| `anonymous_operation_allowed` with bounded record content | `valid` | medium (5.0) | a sample was readable; sensitivity and intended audience need review |
+| legacy `anonymous_operation_allowed` without count fields | `valid` | medium (6.0) | prior read/list evidence retains its earlier estimate |
+| `anonymous_content_read_confirmed` | `valid` | high (8.0) | a bounded content sample was returned for the exact known object; sensitivity and intended public access still need review |
+| `anonymous_operation_denied`, `anonymous_content_read_denied` | `invalid` | low (3.0) | this anonymous operation was refused; other paths, signed-in permissions and writes remain untested |
 | `not_found_or_unavailable`, `billing_blocked_inconclusive`, `inconclusive`, `see_per_object_results` | `error` | info (1.0) | no conclusion |
 | not tested yet | `not_testable` | info (1.0) | |
 
-`authenticated` is false only when the anonymous request was allowed. `check` is the result
-kept with the scan (an item of `resources` in the key test result below), or `null`.
+`authenticated` is `false` when the anonymous request was allowed, `true` when it was
+refused, and `null` when untested or inconclusive (including not found or unavailable).
+This describes the observed anonymous operation, not a global authentication guarantee.
+`check` is the result kept with the scan (an item of `resources` in the key test result
+below), or `null`.
 `GET /api/scans/<sid>/inventory/download` → the same JSON as an attachment
 (`api-inventory.json`).
 
-Note: the file previews (`/files/content`, a finding's `text`, `code` and `focus`) show the
-scanned text as the dashboard does, credential values included; only the inventory and the
-key checks replace values by ids.
+Note: local file previews (`/files/content`, a finding's `text`, `code` and `focus`) and
+the local key table show retained original credential values. Live-check evidence replaces
+credential values by masked forms.
 
 `GET /api/scans/<sid>/files` → `{"files": [{"path": "...", "language": "...", "lines": 120,
 "available": 120, "origin": "source", "findings": 3, "member": "", "original": true,
@@ -380,8 +392,8 @@ it). Every request must say `"authorized": true` (the user confirmed that they o
 or resources or are authorized to test them); otherwise `400`.
 
 `POST /api/scans/<sid>/keys/test` `{"authorized": true, "keys": ["k1", "k2"] | null,
-"google_services": [...] | null, "firebase": true, "read_content": true,
-"page_limit": 5, "object_limit": 5}` → `{"job": "j9", "keys": ["k1", "k2"],
+"google_services": [...] | null, "firebase": true, "read_content": false,
+"page_limit": 1, "object_limit": 1}` → `{"job": "j9", "keys": ["k1", "k2"],
 "firebase": 2}`. Without `keys` the job gives a result to EVERY key of the inventory that the
 reviewer has not dismissed (a live test or an assessment), and (unless `"firebase": false`)
 checks the first 10 discovered Firebase resources; with `keys` it tests those keys (and
@@ -396,7 +408,7 @@ next to it), then:
   `GetCallerIdentity`) when a secret access key is found next to it, else it is assessed;
 * a key of another provider with a live check goes to `keyrisk.live_check`: one read-only
   request to the provider's own HTTPS address (a model list, the account, the balance or
-  the token status: 29 providers, among them OpenAI, Anthropic, Groq, xAI, OpenRouter,
+  the token status, among them OpenAI, Anthropic, Groq, xAI, OpenRouter,
   DeepSeek, Mistral, Cohere, Hugging Face, Replicate, Together AI, Fireworks, ElevenLabs,
   LangSmith, Pinecone, npm, DigitalOcean, Cloudflare, Postman, Notion, Airtable, Heroku,
   Stripe, Square, Telegram, Discord, SendGrid, Mailgun and Mapbox). Requests never follow a
@@ -408,19 +420,28 @@ next to it), then:
   only the masked value was kept) is `not_testable`: it is assessed from what and where it
   is, and `summary` says why it was not tested.
 
+Each completed key is saved immediately. While the job runs, `result` contains the
+completed `keys`, `resources`, `firebase`, `counts`, `saved`, and `partial:true`; completion
+sets `partial:false`. A later error or cancellation retains already completed results.
+The inventory's `active_key_jobs` allows the UI to reconnect after navigation or reload.
+Per-key operations appear inline in the same key list, without requiring a details dialog
+or waiting for the entire batch to finish.
+
 Firebase resources (the Realtime Database, a Storage bucket or object, a Firestore document
 or collection) go to `firebase_check` with an anonymous, read-only request: GET only, no
 sign-in; nothing is written, enumerated beyond the page budget, or deleted
 (`check_storage_pages` with `page_limit` pages for a bucket listing,
 `check_discovered_contents` with `object_limit` one-byte reads when `read_content`,
 `check_firebase` for the rest; budgets 1-20). Each resource gets `keyrisk.assess_resource()`:
-open without authentication → `valid`, critical; authentication required → `invalid`, low
-(table above). The job's events say which key or resource is tested, its status and its
+an allowed read/list operation → `valid`, with risk based on actual returned data; an
+explicitly requested file-content sample → `valid`, high; a refused anonymous operation → `invalid`, low; and unknown access
+→ `error`, info, with `authenticated: null` (table above). None establishes all paths or
+write permissions. The job's events say which key or resource is tested, its status and its
 danger; its `result` is
 ```json
 {"keys": [{"ref": "3f9c0a7d5e21b864", "id": "k1", "masked": "gsk_************g5",
            "provider": "groq", "provider_name": "Groq", "kind": "...", "service": "...",
-           "status": "valid" | "restricted" | "invalid" | "error" | "not_testable",
+           "status": "valid" | "restricted" | "invalid" | "public_only" | "error" | "not_testable",
            "summary": "Works: Groq accepted the key (lists what the key can see).",
            "checked_at": "2026-11-29T03:30:00+00:00", "live": true,
            "details": {...the evidence, without the key...},
@@ -428,21 +449,21 @@ danger; its `result` is
  "resources": [{"ref": "a1b2c3d4e5f60718", "kind": "firebase", "service": "Firebase",
                 "provider": "firebase", "resource": "Firebase Realtime Database",
                 "endpoint": "https://....firebaseio.com/.json", "status": "valid" |
-                "invalid" | "error", "authenticated": false,
+                "invalid" | "error", "authenticated": false | true | null,
                 "checked_at": "...", "live": true,
                 "details": {...the full evidence of the anonymous check...},
                 "assessment": {...as in the inventory's resources...}}],
  "firebase": [...evidence of each check...], "services": [...], "saved": true,
  "note": "Every result is a read-only check of exactly the operation shown, at this time, from this network. Nothing was modified or deleted; ..."}
 ```
-`live` is true when a request was made (`valid`, `restricted`, `invalid`, `error`).
-Status: `valid` when the service accepted the key, `restricted` when it knows the key but
-refused this request (for the providers' own checks: HTTP 403), `invalid` when it rejected
-the key (HTTP 401; 404 or 400 for the providers that answer so), `error` when nothing was
-conclusive (a rate limit, other answers, network or TLS
-failures); Google — `invalid` when a denial says the key is not valid, `restricted` for
-other denials; tokens — `authentication_accepted` → `valid`, `authentication_rejected` →
-`invalid`, `operation_denied` → `restricted`, otherwise `error`. The results of the keys and
+`live` indicates that at least one request was attempted. `valid` means the named
+operation accepted the credential; it does not establish every permission or unrestricted
+access. `restricted` means the request was denied, without proving that the key is valid.
+`public_only` means only expected public configuration was returned, not private data.
+`invalid` requires credential-rejection evidence; `error` is inconclusive (for example,
+rate limits, unreadable responses or transport errors). Google results retain the specific
+denial reason (invalid key, application restriction, disabled service, billing or quota).
+The results of the keys and
 of the resources are kept with the scan (`ScanResult.key_checks`, keyed by `ref`
 (`keyrisk.resource_ref` for a resource: a hash of its kind and address), without `id`)
 and, for a saved scan, written back to the history (`Storage.update_scan`); `saved` says
@@ -450,6 +471,16 @@ whether that worked. The inventory returns them as `check` of each key and resou
 are shown again after a reload, and the reports include them: the HTML and PDF reports get
 the columns Danger, Damage and Live test in the key table, and the JSON report has
 `key_checks` (keys and resources).
+
+Each kept check also exposes `probes`: one row per HTTP operation with `service`,
+`operation`, `endpoint`, `attempted`, `outcome`, optional `http_status`, `reason` and
+`interpretation`. Outcomes are `succeeded`, `denied`, `invalid`, `inconclusive` and
+`not_tested`. `counts` on each check and `check_summary` on the inventory/job result contain
+those five counts plus `attempted`. Unsupported or deliberately skipped keys count as
+`not_tested`, never as successful requests. Network failures count as attempted but
+inconclusive. Totals describe the latest retained checks per key/resource, not all historical
+runs; nested pagination wrappers are not extra requests. Older retained evidence is normalized
+to the same shape. HTML, PDF and JSON exports include the operation results and counts.
 
 The single checks of the dashboard, synchronous:
 * `POST /api/scans/<sid>/keys/google` `{"key_id": "k1" | null, "key": "..." | null,
@@ -470,6 +501,63 @@ The single checks of the dashboard, synchronous:
 `GET /api/key-check/services` → `{"google": [{"id": "geocoding", "name": "...",
 "endpoint": "..."}], "providers": [{"id": "github", "name": "GitHub", "endpoint": "...",
 "method": "GET", "documentation": "..."}], "firebase": ["rtdb", "..."]}`.
+
+## Anonymous API and database read checks
+
+These routes are local-only. They operate on the saved scan inventory and use anonymous
+GET requests, without replaying cookies or embedded URL credentials. The target plan
+distinguishes observed addresses, derived bases/paths, and guessed common Firebase paths.
+Every exclusion and budget limit remains visible. A successful empty response does not
+prove a guessed Firebase collection exists, and readable JSON does not establish that
+the data was intended to be private.
+
+* `GET /api/scans/<sid>/endpoints?enumerate_paths=1&max_targets=40` returns
+  `{targets, results, summary, budgets, dictionary, coverage, notes, active_jobs}`.
+* `POST /api/scans/<sid>/endpoints/test` starts one sequential job. Body:
+  `{"authorized":true,"enumerate_paths":true,"read_content":true,"include_keys":false,
+  "row_limit":10,"byte_limit":32768,"max_targets":40}`.
+* `POST /api/endpoints/test-history` accepts the same options and checks the newest saved
+  scan of each application sequentially. `include_keys` defaults to `true` here. It
+  returns `{job, apps, targets, budgets}`; poll/cancel through the existing job routes.
+
+The job exposes partial per-app `summary` and `key_summary` while running. Completed
+endpoint results are saved incrementally as `ScanResult.endpoint_checks`, independently
+of credential-test counts. Cancellation keeps completed observations. The UI reconnects
+to active jobs and shows saved responses after reload.
+
+Saved check maps are merged in one database transaction. A stale loaded scan cannot
+discard newer key or endpoint observations from another writer; the newest `checked_at`
+entry wins for the same identity. Other explicitly edited scan fields keep their usual
+update behavior.
+
+`resume:true` on the history POST reuses completed saved checks with matching probe
+options and runs the remaining work. Ordinary reruns use `resume:false`. Resume results
+separate `reused_endpoints` and `reused_keys` from `requests_this_run` and
+`new_key_summary`; the ordinary summaries include the retained and new observations.
+
+An endpoint result contains `id`, `url`, `method`, `kind`, `provenance`, `source`, `status`,
+`risk: {level, score, reason}`, `http_status`, `attempted`, `http_requests`, `record_count`,
+`bytes_read`, `truncated`, `response_text`, `content_type`, `checked_at`, `scope` and `reason`.
+Provider-specific results may include `request_url`, `child_keys_returned`,
+`objects_returned`, `content_read`, `limit_reached` and `details`. A soft-404 control is
+retained as `baseline`; its request is included in `http_requests`. The UI and HTML report
+render response bodies as escaped text, never as executable HTML.
+
+Statuses are `reachable_json`, `public_metadata`, `auth_required`, `empty`, `missing`,
+`inconclusive` and `skipped`. Summary fields are `planned`, `attempted`, `http_requests`,
+`succeeded`, `auth_required`, `empty`, `missing`, `inconclusive` and `skipped`. `succeeded`
+counts responses containing data or metadata, not confirmed vulnerabilities. Counts refer
+to the latest observation of each target, not cumulative historical traffic.
+`http_requests` counts request attempts, including DNS/TLS/network failures and controls;
+it does not claim that every attempted request reached the remote server.
+
+The default body limit is 32 KiB. Firebase content reads request at most 10 immediate RTDB
+children or Firestore documents; these are returned records, not recursive row counts or
+database totals. Shallow child names and Storage metadata have separate counts. Generic
+APIs may ignore pagination, so their body is bounded by bytes instead. The target limit
+is configurable up to 200 per application; all targets omitted by a limit are shown.
+No writes, recursive crawling, arbitrary redirect following, or private/metadata-network
+targets are included in automatic probes. Unresolved runtime paths remain untested.
 
 ## Runtime analysis
 

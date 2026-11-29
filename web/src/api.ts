@@ -7,6 +7,18 @@ function token(): string {
   return meta?.getAttribute("content") || "";
 }
 
+/** Identify this server run without keeping its API token in browser storage. */
+export async function serverSession(): Promise<string | null> {
+  try {
+    const value = token();
+    if (!value) return null;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null; // Non-secure hosted origins can still track a scan within this page.
+  }
+}
+
 export class ApiError extends Error {
   code: string;
   status: number;

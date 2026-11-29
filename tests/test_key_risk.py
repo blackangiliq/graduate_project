@@ -175,7 +175,7 @@ def test_each_provider_gets_the_key_the_way_it_expects():
     keyrisk.live_check("pk.eyJ" + fake(ALNUM, 20) + "." + fake(ALNUM, 20),
                        keyrisk.BY_ID["mapbox"], mapbox)
     assert "access_token=pk.eyJ" in mapbox.requests[0].full_url
-    telegram = Opener(200, {"result": {"id": 1}})
+    telegram = Opener(200, {"ok": True, "result": {"id": 1}})
     token = "123456789:AA" + fake(ALNUM, 33)
     evidence = keyrisk.live_check(token, keyrisk.BY_ID["telegram"], telegram)
     assert telegram.requests[0].full_url.startswith("https://api.telegram.org/bot123456789:AA")
@@ -192,6 +192,100 @@ def test_every_live_check_goes_to_the_provider_over_https():
         if provider.check:
             assert provider.check.url.startswith("https://"), provider.id
             assert provider.check.method == "GET", provider.id     # read-only requests
+
+
+@pytest.mark.parametrize("code", ["TokenInvalid", "TokenExpired", "TokenRevoked", "TokenMalformed"])
+def test_mapbox_invalid_json_code_is_not_success_even_with_http_200(code):
+    evidence = keyrisk.live_check("pk.eyJ" + fake(ALNUM, 20), keyrisk.BY_ID["mapbox"],
+                                  Opener(200, {"code": code}))
+    assert evidence["status"] == "invalid"
+    assert evidence["attempted"] is True
+
+
+@pytest.mark.parametrize("provider,payload", [
+    ("groq", {"data": [], "error": {"message": "invalid"}}),
+    ("groq", {"data": None}), ("groq", {"data": "unexpected"}),
+    ("cloudflare", {"success": False, "result": {"status": "active"}}),
+    ("cloudflare", {"success": True, "result": {"status": "disabled"}}),
+    ("telegram", {"ok": False, "result": {"id": 1}}),
+    ("xai", {"api_key_id": "test", "api_key_disabled": True}),
+    ("together", "not a model list"), ("langsmith", {"error": "failed"}),
+])
+def test_success_requires_provider_response_not_just_an_expected_field(provider, payload):
+    assert keyrisk.live_check("synthetic-test", keyrisk.BY_ID[provider], Opener(200, payload))["status"] == "error"
+
+
+def test_truncated_success_response_is_inconclusive(monkeypatch):
+    monkeypatch.setattr(keyrisk, "MAX_BODY", 12)
+    assert keyrisk.live_check("test", keyrisk.BY_ID["groq"],
+                             Opener(200, b'{"data": []} ' + b' ' * 100))["status"] == "error"
+
+
+def test_public_firebase_config_does_not_escalate_to_exposed_secret():
+    item = {"type": "Google API key", "service": "Google", "severity": "low", "public": True}
+    value = "AIza" + fake(ALNUM, 35)
+    before = keyrisk.assess(item, None, is_app=True, value=value)
+    denied = keyrisk.assess(item, {"status": "restricted"}, is_app=True, value=value)
+    public = keyrisk.assess(item, {"status": "public_only"}, is_app=True, value=value)
+    legacy = keyrisk.assess(item, {"status": "valid", "details": {"results": [
+        {"service_id": "firebase_config", "outcome": "accepted_from_scanner"}]}}, value=value)
+    assert public["danger"] <= 3 and legacy["status"] == "public_only"
+    assert denied["danger"] <= before["danger"]
+
+
+@pytest.mark.parametrize("accepted", [
+    ("geocoding", "firebase_config"),
+    ("geocoding", "timezone", "elevation", "firebase_config"),
+])
+def test_google_maps_risk_names_only_operations_that_actually_succeeded(accepted):
+    from sca.google_key_check import SERVICES
+    results = [{"service_id": sid, "attempted": True, "http_status": 200 if sid in accepted else 403,
+                "outcome": "accepted_from_scanner" if sid in accepted else "request_denied"}
+               for sid in SERVICES]
+    item = {"type": "Google API key", "service": "Google", "severity": "critical", "public": True}
+    risk = keyrisk.assess(item, {"status": "valid", "details": {"results": results}}, is_app=True)
+    assert risk["danger"] == 7.0 and risk["level"] == "high" and risk["status"] == "valid"
+    assert [op["service_id"] for op in risk["accepted_operations"]] == list(accepted)
+    for sid, (name, *_) in SERVICES.items():
+        assert (name in risk["impact"][0]) == (sid in accepted)
+    assert "actual charges" in risk["impact"][0] and "not established" in risk["impact"][0]
+    assert risk["damage_kinds"] == ["billing", "quota"]
+    assert all("Potential" in pair[0] for pair in risk["damage"])
+    assert "billed to the owner" not in json.dumps(risk)
+    assert "Call every Google API" not in json.dumps(risk)
+
+
+def test_google_configuration_only_is_low_even_with_critical_static_severity():
+    item = {"type": "Google API key", "service": "Google", "severity": "critical"}
+    risk = keyrisk.assess(item, {"status": "valid", "details": {"results": [
+        {"service_id": "firebase_config", "outcome": "accepted_from_scanner", "http_status": 200},
+        {"service_id": "geocoding", "outcome": "request_denied", "http_status": 200},
+    ]}}, is_app=True)
+    assert risk["danger"] == 2.5 and risk["level"] == "low" and risk["status"] == "public_only"
+    assert risk["damage"] == risk["damage_kinds"] == []
+    assert [op["service_id"] for op in risk["accepted_operations"]] == ["firebase_config"]
+
+
+@pytest.mark.parametrize("sid", ["gemini_models", "translation_languages", "youtube"])
+def test_google_public_catalog_does_not_imply_paid_operation_or_critical_access(sid):
+    risk = keyrisk.assess({"service": "Google", "severity": "critical"},
+        {"status": "valid", "details": {"results": [
+            {"service_id": sid, "outcome": "accepted_from_scanner", "http_status": 200}]}})
+    assert risk["danger"] == 4.5 and risk["level"] == "medium"
+    assert risk["damage"] == [] and "Only public catalog metadata" in risk["impact"][0]
+
+
+@pytest.mark.parametrize("results", [[],
+    [{"service_id": "geocoding", "outcome": "request_denied", "http_status": 200}],
+    [{"service_id": "geocoding", "outcome": "accepted_from_scanner", "http_status": 403}],
+    [{"service_id": "geocoding", "outcome": "accepted_from_scanner", "attempted": False}],
+    [{"service_id": "geocoding", "outcome": "accepted_from_scanner", "response_truncated": True}],
+])
+def test_google_valid_label_without_successful_operation_does_not_invent_authority(results):
+    risk = keyrisk.assess({"service": "Google", "severity": "critical"},
+                          {"status": "valid", "details": {"results": results}})
+    assert risk["danger"] <= 4.5 and risk["accepted_operations"] == []
+    assert risk["damage"] == [] and "No accepted Google operation" in risk["impact"][0]
 
 
 def test_aws_key_pair_is_checked_with_a_signed_identity_request():

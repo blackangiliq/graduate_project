@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import ipaddress
 import json
 import posixpath
@@ -35,6 +36,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from ..cwe import canonical
 from ..engines.public_fixtures import FIXTURE_ADVICE, identify_public_fixture
+from ..engines.public_client_keys import PUBLIC_CLIENT_ADVICE, identify_public_client_key
 from ..merge import LINE_TOLERANCE
 from ..models import Finding
 from ..walker import SourceFile, is_test_path, mask_secret, strip_bidi
@@ -387,6 +389,7 @@ _KEY_SERVICES: Tuple[Tuple[re.Pattern, str], ...] = tuple(
         (r"groq|(?<![a-z0-9])gsk_", "Groq"), (r"(?<![a-z0-9])xai(?![a-z0-9])|grok", "xAI"),
         (r"openrouter|sk-or-v1", "OpenRouter"), (r"deepseek", "DeepSeek"),
         (r"mistral", "Mistral AI"), (r"cohere", "Cohere"),
+        (r"cerebras|(?<![a-z0-9])csk-", "Cerebras"), (r"sambanova", "SambaNova"),
         (r"hugging ?face|(?<![a-z0-9])hf_", "Hugging Face"), (r"replicate|(?<![a-z0-9])r8_", "Replicate"),
         (r"perplexity|pplx", "Perplexity"), (r"gemini", "Google Gemini"),
         (r"together", "Together AI"), (r"fireworks", "Fireworks AI"),
@@ -394,6 +397,9 @@ _KEY_SERVICES: Tuple[Tuple[re.Pattern, str], ...] = tuple(
         (r"pinecone|pcsk_", "Pinecone"), (r"deepgram|assembly ?ai", "Speech AI"),
         (r"supabase", "Supabase"), (r"facebook", "Facebook"), (r"twitter", "X (Twitter)"),
         (r"discord", "Discord"), (r"telegram", "Telegram"), (r"mapbox", "Mapbox"),
+        (r"onesignal", "OneSignal"), (r"maptiler", "MapTiler"),
+        (r"geoapify", "Geoapify"), (r"tomtom", "TomTom"), (r"locationiq", "LocationIQ"),
+        (r"maps-here|\bhere(?:[_. -]*(?:api)?[_. -]*key| API)", "HERE"),
         (r"teams|webhook\.office", "Microsoft Teams"),
         (r"algolia", "Algolia"), (r"sentry", "Sentry"), (r"heroku", "Heroku"),
         (r"azure", "Microsoft Azure"), (r"shopify", "Shopify"), (r"square", "Square"),
@@ -408,7 +414,8 @@ _KEY_SERVICES: Tuple[Tuple[re.Pattern, str], ...] = tuple(
 AI_SERVICES = frozenset({
     "OpenAI", "Azure OpenAI", "Anthropic", "Groq", "xAI", "OpenRouter", "DeepSeek",
     "Mistral AI", "Cohere", "Hugging Face", "Replicate", "Perplexity", "Google Gemini",
-    "Together AI", "Fireworks AI", "ElevenLabs", "LangSmith", "Pinecone", "Speech AI"})
+    "Together AI", "Fireworks AI", "ElevenLabs", "LangSmith", "Pinecone", "Speech AI",
+    "Cerebras", "SambaNova"})
 ADVICE = {
     "ai": "An AI provider key lets anyone send model requests billed to the owner and read "
           "what the account stores (files, assistants, fine-tunes, indexes, traces): revoke "
@@ -423,6 +430,10 @@ ADVICE = {
     "public": "A publishable or public key is meant to ship in apps: nothing to rotate, but "
               "check that it cannot do more than intended.",
     "public_fixture": FIXTURE_ADVICE,
+    "public_sdk": PUBLIC_CLIENT_ADVICE,
+    "maps": "A mapping API key may be intended for client use. Check allowed apps, origins, "
+            "APIs and quota limits with the provider; its presence alone does not prove "
+            "unauthorized access. Keep account-management credentials on a server.",
     "stripe": "A Stripe secret key must never be in an app: roll it in the Stripe dashboard; "
               "the app may only hold the publishable key (pk_) and payments are created on the "
               "server.",
@@ -1399,13 +1410,14 @@ class _Inventory:
     def _key_item(self, finding: Finding, rule: str, title: str, severity: str,
                   secret: str) -> Dict[str, Any]:
         fixture = identify_public_fixture(secret)
+        public_client = identify_public_client_key(secret)
         words = "%s %s %s" % (rule, title, secret[:4])
         service = next((name for pattern, name in _KEY_SERVICES if pattern.search(words)),
                        "")
         client_advice = self._google_client_advice(finding, secret)
         if client_advice:
             severity = finding.severity
-        public = bool(fixture or client_advice or re.match(r"pk_(?:live|test)_|pk\.eyJ", secret))
+        public = bool(fixture or public_client or client_advice or re.match(r"pk_(?:live|test)_|pk\.eyJ", secret))
         claims = jwt_claims(secret) if secret.count(".") == 2 else {}
         if claims and not service:
             service = "JSON Web Token"
@@ -1417,8 +1429,19 @@ class _Inventory:
         if fixture:
             advice = "public_fixture"
             severity, title, service = "info", fixture["title"], fixture["library"]
+        elif public_client:
+            advice = "public_sdk"
+            severity, title, service = "info", public_client["title"], "Google"
         elif client_advice:
             advice = client_advice
+        elif service in {"MapTiler", "Geoapify", "HERE", "TomTom", "LocationIQ"}:
+            advice = "maps"
+            # LocationIQ explicitly reserves sk. tokens for account management.
+            if service == "LocationIQ" and secret.startswith("pk."):
+                public = True
+            elif service == "LocationIQ" and secret.startswith("sk."):
+                public = False
+                severity = "high"
         elif public:
             advice = "public"
         elif claims.get("role") == "service_role":
@@ -1447,6 +1470,7 @@ class _Inventory:
             advice = "generic"
         item = {"type": title or rule, "service": service or "Unknown service",
                 "value": self._secret(secret) if secret else "", "severity": severity,
+                "value_sha256": hashlib.sha256(secret.encode("utf-8")).hexdigest() if secret else "",
                 "rule_id": rule, "cwe": cwe, "public": public,
                 "advice": advice, "advice_text": ADVICE[advice], "count": 0, "locations": []}
         if claims:
@@ -1454,6 +1478,9 @@ class _Inventory:
         if fixture:
             item["provenance"] = fixture
             item["used_by"] = "%s: %s" % (fixture["symbol"], fixture["source"])
+        elif public_client:
+            item["provenance"] = public_client
+            item["used_by"] = "%s: %s" % (public_client["symbol"], public_client["source"])
         return item
 
     @staticmethod

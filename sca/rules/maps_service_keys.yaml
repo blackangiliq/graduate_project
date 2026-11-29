@@ -1,0 +1,105 @@
+# Provider-context candidates, not universal token-format validators. Length bounds limit
+# work and reject short identifiers; actual validity and restrictions need provider review.
+# Prefix-only Cerebras/OneSignal detectors already ship in imported/betterleaks.yaml.
+# Sources: https://docs.maptiler.com/guides/developer/credentials/api-key/
+# https://apidocs.geoapify.com/docs/geocoding/forward-geocoding/
+# https://docs.here.com/identity-and-access-management/docs/plat-using-apikeys
+# https://docs.tomtom.com/search-api/documentation/search-service/fuzzy-search
+# https://docs.locationiq.com/docs/authentication
+# https://github.com/sambanova/ai-starter-kit/blob/main/quickstart/README.md
+
+- id: MAPS-MAPTILER-001
+  kind: secret
+  title: MapTiler API key
+  languages: [any]
+  cwe: CWE-798
+  severity: medium
+  confidence: 0.75
+  pattern: '(?i)(?:\bmaptiler(?:[_.-]?(?:api)?[_.-]?key)\b[''"]?\s*[:=]\s*[''"]?|https?://api\.maptiler\.com/[^\s''"#]{0,1000}[?&]key=)([a-z0-9_-]{16,128})(?=[''"\s&#;)]|$)'
+  keywords: [maptiler]
+  entropy: 3.0
+  message: A literal MapTiler key appears in a provider-specific assignment or URL. Client use can be intentional; this does not prove that the key is unrestricted or exploitable.
+  fix: Check allowed origins or user agents and quotas in MapTiler. Replace the key if it has been abused and keep privileged operations on a backend.
+  examples_safe:
+    - 'maptilerKey = process.env.MAPTILER_API_KEY;'
+    - 'https://api.maptiler.com/maps/streets/style.json?key=YOUR_MAPTILER_API_KEY'
+
+- id: MAPS-GEOAPIFY-001
+  kind: secret
+  title: Geoapify API key
+  languages: [any]
+  cwe: CWE-798
+  severity: medium
+  confidence: 0.75
+  pattern: '(?i)(?:\bgeoapify(?:[_.-]?(?:api)?[_.-]?key)\b[''"]?\s*[:=]\s*[''"]?|https?://api\.geoapify\.com/[^\s''"#]{0,1000}[?&]apiKey=)([a-z0-9_-]{16,128})(?=[''"\s&#;)]|$)'
+  keywords: [geoapify]
+  entropy: 3.0
+  message: A literal Geoapify key appears in a provider-specific assignment or URL. Its presence alone does not establish its restrictions or permissions.
+  fix: Review the key restrictions and quotas in Geoapify. Use a separate restricted key per client and remove any unneeded privileges.
+  examples_safe:
+    - 'geoapifyKey = process.env.GEOAPIFY_API_KEY;'
+    - 'https://api.geoapify.com/v1/geocode/search?text=Paris&apiKey=YOUR_API_KEY'
+
+- id: MAPS-HERE-001
+  kind: secret
+  title: HERE API key
+  languages: [any]
+  cwe: CWE-798
+  severity: medium
+  confidence: 0.75
+  pattern: '(?i)(?:\bhere(?:[_.-]?(?:api)?[_.-]?key)\b[''"]?\s*[:=]\s*[''"]?|https?://(?:[a-z0-9-]+\.)*hereapi\.com/[^\s''"#]{0,1000}[?&]apiKey=)([a-z0-9_-]{16,128})(?=[''"\s&#;)]|$)'
+  keywords: [here]
+  entropy: 3.0
+  message: A literal HERE API key appears in a provider-specific assignment or URL. Check its trusted domains and subscribed services before judging the impact.
+  fix: Configure trusted domains and appropriate service access in HERE. Rotate a key if evidence shows unauthorized use.
+  examples_safe:
+    - 'hereApiKey = process.env.HERE_API_KEY;'
+    - 'https://geocode.search.hereapi.com/v1/geocode?q=Paris&apiKey=YOUR_API_KEY'
+
+- id: MAPS-TOMTOM-001
+  kind: secret
+  title: TomTom API key
+  languages: [any]
+  cwe: CWE-798
+  severity: medium
+  confidence: 0.75
+  pattern: '(?i)(?:\btomtom(?:[_.-]?(?:api)?[_.-]?key)\b[''"]?\s*[:=]\s*[''"]?|https?://(?:api|kr-api)\.tomtom\.com/[^\s''"#]{0,1000}[?&]key=)([a-z0-9_-]{16,128})(?=[''"\s&#;)]|$)'
+  keywords: [tomtom]
+  entropy: 3.0
+  message: A literal TomTom API key appears in a provider-specific assignment or URL. This is evidence of a client-visible credential, not proof of unauthorized API access.
+  fix: Check application and product restrictions, usage and quotas in TomTom. Replace the key if it has been abused.
+  examples_safe:
+    - 'tomtomKey = process.env.TOMTOM_API_KEY;'
+    - 'https://api.tomtom.com/search/2/search/Paris.json?key=YOUR_API_KEY'
+
+- id: MAPS-LOCATIONIQ-001
+  kind: secret
+  title: LocationIQ access token
+  languages: [any]
+  cwe: CWE-798
+  severity: medium
+  confidence: 0.75
+  pattern: '(?i)(?:\blocationiq(?:[_.-]?(?:api|access)?[_.-]?(?:key|token))\b[''"]?\s*[:=]\s*[''"]?|https?://(?:[a-z0-9-]+\.)*locationiq\.com/[^\s''"#]{0,1000}[?&]key=)((?:pk\.|sk\.)?[a-z0-9_-]{16,128})(?=[''"\s&#;)]|$)'
+  keywords: [locationiq]
+  entropy: 3.0
+  message: A literal LocationIQ token appears in provider-specific context. Product API tokens may be client-visible; account-management tokens must stay private.
+  fix: Review token type, scopes, request restrictions and rate limits. Keep sk. account tokens on the server and use restricted pk. tokens for public clients.
+  examples_safe:
+    - 'locationiqToken = process.env.LOCATIONIQ_TOKEN;'
+    - 'https://us1.locationiq.com/v1/search?key=YOUR_ACCESS_TOKEN&q=Paris'
+
+- id: AI-SAMBANOVA-001
+  kind: secret
+  title: SambaNova API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.8
+  pattern: '(?i)\bsambanova(?:[_.-]?(?:api)?[_.-]?key)\b[''"]?\s*[:=]\s*[''"]?([a-z0-9_.-]{20,160})(?=[''"\s;)]|$)'
+  keywords: [sambanova]
+  entropy: 3.5
+  message: A literal key is assigned to a SambaNova-specific credential field. It may authorize model requests billed to the owner; static detection does not prove the key is active.
+  fix: Keep the key on a trusted backend, review usage, and revoke it if unintended exposure is confirmed.
+  examples_safe:
+    - 'SAMBANOVA_API_KEY = os.environ["SAMBANOVA_API_KEY"]'
+    - 'SAMBANOVA_API_KEY = "your-api-key-here"'

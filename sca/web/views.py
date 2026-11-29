@@ -4,9 +4,9 @@ API and key inventory and the scanned files.
 The pure (non-Streamlit) logic of app.py, sca/ui/app_panel.py and sca/ui/decoded_panel.py,
 reshaped for a client that renders the data itself. Nothing here contacts a service.
 
-Key values never leave the server through these views: the inventory replaces every key
-value with a masked form and an id ("k1", "k2" ...); the raw values stay in the scan
-result on the server (ScanResult.visible_apis) and are used only by the key checks.
+The local inventory can expose retained original values to its authenticated UI. Hosted
+views and callers that do not request the local view retain masked values. Probe evidence
+is always scrubbed, including when original values are shown in a dedicated key field.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from ..cwe import MASVS_GROUPS, MOBILE_TOP10_2024, OWASP_2021, info as cwe_info, masvs_name, \
     mobile_name
 from .. import keyrisk
+from ..keychecks import normalize_check, summarize_checks
 from ..flutter import APP_SUFFIXES
 from ..flutter.context import APP_KINDS
 from ..models import SEVERITIES, SEVERITY_RANK, ScanResult
@@ -745,18 +746,23 @@ def alert_texts(alert: Mapping[str, Any]) -> Tuple[str, str]:
     return english, arabic
 
 
-def inventory_view(result: ScanResult) -> Optional[Dict[str, Any]]:
-    """The API and key inventory of the dashboard (visible values when the scan kept them),
-    with each key's value replaced by an id and a masked form."""
+def inventory_view(result: ScanResult, local_view: bool = False) -> Optional[Dict[str, Any]]:
+    """Retained originals throughout the local inventory; masked hosted/default views.
+
+    HTTP probe evidence remains redacted independently of the original source values.
+    """
     apis = apis_of(result)
     if apis is None:
         return None
     from .. import firebase_check
     secrets_list = secret_values(result)
+    reveal_originals = bool(local_view and apis.get("values_visible"))
     firebase_keys = firebase_project_keys(apis)
     is_app = (result.app or {}).get("kind") in APP_KINDS or bool(apis.get("is_app"))
+    inventory_entries = inventory_keys(result)
+    inventory_items = [entry["item"] for entry in inventory_entries]
     keys = []
-    for entry in inventory_keys(result):
+    for entry in inventory_entries:
         item, value = entry["item"], entry["value"]
         shown = str(item.get("value") or "")
         locations = [{"file": str(loc.get("file", "")), "line": loc.get("line")}
@@ -764,19 +770,26 @@ def inventory_view(result: ScanResult) -> Optional[Dict[str, Any]]:
         tests = key_tests(value, item, firebase_keys)
         key = {k: v for k, v in item.items() if k not in ("value", "locations")}
         ref = keyrisk.key_ref(item)
-        check = result.key_checks.get(ref) if isinstance(result.key_checks, dict) else None
+        check = normalize_check(keyrisk.lookup_check(item, result.key_checks, inventory_items)) \
+            if isinstance(result.key_checks, dict) else None
         assessment = keyrisk.assess(item, check, is_app=is_app, value=value)
+        if check and check.get("status") != assessment["status"]:
+            check = {**check, "status": assessment["status"], "assessment": assessment}
         key.update(id=entry["id"], kind=str(item.get("type", "")),
                    provider=key_provider(value) or assessment["provider"],
                    masked=mask_secret(value) if value else shown,
                    files=sorted({loc["file"] for loc in locations if loc["file"]}),
                    locations=locations, testable=bool(value) and not item.get("dismissed"),
-                   live_testable=bool(tests) or assessment["testable"], tests=tests,
+                   live_testable=(bool(tests) or assessment["testable"]) and not (assessment.get("public_sdk") or assessment.get("public_fixture")), tests=tests,
                    dismissed=bool(item.get("dismissed")), ref=ref,
                    rules=detecting_rules(result, item, locations),
                    assessment=assessment, check=check,
                    advice_text_ar=AR.get(str(item.get("advice_text") or ""), ""))
-        keys.append(scrub(key, secrets_list))
+        key = scrub(key, secrets_list)
+        key["value_available"] = bool(local_view and value)
+        if key["value_available"]:
+            key["value"] = value
+        keys.append(key)
     try:
         targets = firebase_check.discover_targets(apis)
     except Exception:            # noqa: BLE001 - discovery is a convenience
@@ -784,25 +797,30 @@ def inventory_view(result: ScanResult) -> Optional[Dict[str, Any]]:
     checks = result.key_checks if isinstance(result.key_checks, dict) else {}
     resources = []
     for target in targets:
-        check = checks.get(keyrisk.resource_ref({"operation": target.get("kind"),
-                                                 "endpoint": target.get("endpoint")}))
-        assessment = check.get("assessment") if check else keyrisk.assess_resource(
-            {"outcome": "not_tested", "operation": target.get("kind")})
+        check = normalize_check(checks.get(keyrisk.resource_ref({"operation": target.get("kind"),
+                                                                 "endpoint": target.get("endpoint")})))
+        if check is None and target.get("kind") == "storage_list":
+            check = normalize_check(checks.get(keyrisk.resource_ref(
+                {"operation": "storage_list_pages", "endpoint": target.get("endpoint")})))
+        assessment = keyrisk.assess_resource(check.get("details") or {}) if check else \
+            keyrisk.assess_resource({"outcome": "not_tested", "operation": target.get("kind")})
         resources.append({**target, "service": "Firebase", "provider": "firebase",
                           "resource": keyrisk.RESOURCE_KIND.get(
                               str(target.get("kind") or ""),
                               ("Firebase resource", "مورد Firebase"))[0],
                           "testable": True, "assessment": assessment, "check": check})
-    view = {k: scrub(v, secrets_list) for k, v in apis.items() if k not in ("keys", "firebase")}
+    view = {k: v if reveal_originals else scrub(v, secrets_list)
+            for k, v in apis.items() if k not in ("keys", "firebase")}
     view["keys"] = keys
     view["resources"] = scrub(resources, secrets_list)
+    view["check_summary"] = summarize_checks(checks.values())
     alerts = []
     for alert in view.get("alerts") or []:
         if isinstance(alert, dict):
             english, arabic = alert_texts(alert)
             alerts.append({**alert, "text": english, "text_ar": arabic})
     view["alerts"] = alerts
-    view["firebase"] = {"project": scrub(apis.get("firebase") or {}, secrets_list),
+    view["firebase"] = {"project": (apis.get("firebase") or {}) if reveal_originals else scrub(apis.get("firebase") or {}, secrets_list),
                         "targets": scrub(targets, secrets_list)}
     warnings = []
     coverage = apis.get("coverage") or {}
@@ -814,8 +832,8 @@ def inventory_view(result: ScanResult) -> Optional[Dict[str, Any]]:
         warnings.append("Lists were cut to keep the report small: %s." % ", ".join(
             "%s +%s" % item for item in truncated.items()))
     view["warnings"] = warnings
-    view["values_visible"] = bool(apis.get("values_visible"))
-    view["key_values_masked"] = True
+    view["values_visible"] = bool(local_view and apis.get("values_visible"))
+    view["key_values_masked"] = not any(key["value_available"] for key in keys)
     return strip_values(view)
 
 

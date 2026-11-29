@@ -216,6 +216,38 @@ export interface KeyCheck {
   live?: boolean;
   details?: Record<string, unknown>;
   assessment?: KeyAssessment;
+  probes?: KeyProbe[];
+  counts?: CheckCounts;
+}
+
+export interface CheckCounts {
+  attempted: number;
+  succeeded: number;
+  denied: number;
+  invalid: number;
+  inconclusive: number;
+  not_tested: number;
+}
+
+export interface KeyProbe {
+  service: string;
+  operation: string;
+  endpoint: string;
+  outcome: "succeeded" | "denied" | "invalid" | "inconclusive" | "not_tested";
+  attempted: boolean;
+  http_status?: number | null;
+  reason?: string;
+  interpretation?: string;
+}
+
+export interface KeyService {
+  id: string;
+  name: string;
+  category: string;
+  live_testable: boolean;
+  operations: { name: string; endpoint: string }[];
+  docs?: string;
+  no_check?: string[];
 }
 
 export interface InventoryKey {
@@ -225,6 +257,8 @@ export interface InventoryKey {
   service?: string;
   provider: string;
   masked: string;
+  value?: string;
+  value_available?: boolean;
   files: string[];
   locations: { file: string; line: number }[];
   testable: boolean;
@@ -234,7 +268,9 @@ export interface InventoryKey {
   rules?: string[];
   public?: boolean;
   dismissed?: boolean;
+  advice?: string;
   advice_text?: string;
+  provenance?: { library?: string; symbol?: string; source?: string; commit?: string; sha256?: string };
   assessment?: KeyAssessment;
   check?: KeyCheck | null;
   [extra: string]: unknown;
@@ -260,16 +296,102 @@ export interface Inventory {
   resources?: BackendResource[];
   firebase?: Record<string, unknown> | null;
   warnings?: (string | Record<string, unknown>)[];
+  check_summary?: CheckCounts;
+  active_key_jobs?: string[];
   [extra: string]: unknown;
 }
 
-export interface KeyTestResult {
+export interface KeyTestResult extends KeyCheck {
   id: string;
+  ref?: string;
   masked: string;
+  value?: string;
+  value_available?: boolean;
   provider: string;
-  status: "valid" | "invalid" | "restricted" | "error" | "skipped" | string;
-  summary: string;
-  details?: Record<string, unknown>;
+}
+
+export interface KeyTestJobResult {
+  sid?: string;
+  keys?: KeyTestResult[];
+  firebase?: unknown[];
+  counts?: CheckCounts;
+  partial?: boolean;
+  saved?: boolean;
+}
+
+export interface EndpointTarget {
+  id: string;
+  url: string;
+  method: string;
+  source: string;
+  kind: string;
+  provenance: string;
+  skip_reason?: string;
+}
+
+export interface EndpointResult extends EndpointTarget {
+  status: "reachable_json" | "public_metadata" | "auth_required" | "empty" | "missing" | "inconclusive" | "skipped";
+  risk: { level: string; score: number; reason: string };
+  http_status?: number | null;
+  record_count: number | null;
+  child_keys_returned?: number | null;
+  objects_returned?: number | null;
+  count_scope?: string;
+  bytes_read: number;
+  truncated: boolean;
+  response_text: string;
+  content_type: string;
+  attempted: boolean;
+  checked_at: string;
+  scope: string;
+  reason?: string;
+  http_requests?: number;
+  baseline?: { url?: string; http_status?: number | null; truncated?: boolean };
+  baseline_reused?: boolean;
+  request_url?: string;
+  limit_reached?: boolean;
+  content_read?: boolean;
+}
+
+export interface EndpointSummary {
+  planned: number;
+  attempted: number;
+  succeeded: number;
+  auth_required: number;
+  empty: number;
+  missing: number;
+  inconclusive: number;
+  skipped: number;
+  http_requests?: number;
+}
+
+export interface EndpointBatchResult {
+  apps?: { sid: string; target: string; summary?: EndpointSummary; key_summary?: CheckCounts; complete?: boolean; reused_keys?: number; reused_endpoints?: number }[];
+  summary?: EndpointSummary;
+  key_summary?: CheckCounts;
+  new_key_summary?: CheckCounts;
+  requests_this_run?: number;
+  request_counts_incomplete?: boolean;
+  reused_keys?: number;
+  reused_endpoints?: number;
+}
+
+export interface EndpointInventory {
+  targets: EndpointTarget[];
+  results: EndpointResult[];
+  summary: EndpointSummary;
+  budgets: { max_targets: number; row_limit: number; byte_limit: number };
+  dictionary?: string[];
+  notes?: string[];
+  active_jobs?: string[];
+  coverage?: {
+    total: number;
+    eligible: number;
+    skipped: number;
+    budget_excluded: number;
+    firebase?: { total: number; retained: number; excluded_count: number; truncated: boolean; limit: number };
+    inventory_truncated?: Record<string, unknown>;
+  };
 }
 
 export interface FileInfo {

@@ -82,7 +82,7 @@ export function ResultsPage({ sid, tab, item }: { sid: string; tab: string; item
       <Tabs value={current} tabs={tabs} onChange={(id) => open(id)} />
       {current === "overview" && <Overview summary={s} open={open} />}
       {current === "findings" && <Findings sid={sid} summary={s} item={item} onScore={refresh} />}
-      {current === "apis" && <InventoryView sid={sid} />}
+      {current === "apis" && <InventoryView sid={sid} initialTab={item} />}
       {current === "app" && <AppView sid={sid} />}
       {current === "files" && <FilesView sid={sid} item={item} />}
       {current === "runtime" && <RuntimeView sid={sid} />}

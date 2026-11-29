@@ -18,6 +18,8 @@ from ..models import Finding
 from ..walker import SourceFile, mask_secret
 from . import rules_engine
 from .private_keys import find_private_keys
+from .public_client_keys import (PUBLIC_CLIENT_ADVICE, client_key_description,
+                                 identify_public_client_key)
 from .public_fixtures import FIXTURE_ADVICE, fixture_description, identify_public_fixture
 from .structured_secrets import candidates as structured_candidates, field_head, quoted_spans
 
@@ -410,6 +412,11 @@ def scan_file(sf: SourceFile, rules: Optional[List["rules_engine.Rule"]] = None)
             structured_sites[(candidate.line, value)] = candidate.column
     fixtures = {value: item for value in {hit[1] for hit in hits}
                 if (item := identify_public_fixture(value)) is not None}
+    client_keys = {value: item for value in {hit[1] for hit in hits}
+                   if (item := identify_public_client_key(value)) is not None}
+    hits = [(number, value, rule_id, client_keys[value]["title"], "info", .99)
+            if value in client_keys else (number, value, rule_id, title, severity, confidence)
+            for number, value, rule_id, title, severity, confidence in hits]
     hits = [(number, value, rule_id, fixtures[value]["title"], "info", .99)
             if value in fixtures else (number, value, rule_id, title, severity, confidence)
             for number, value, rule_id, title, severity, confidence in hits]
@@ -426,6 +433,7 @@ def scan_file(sf: SourceFile, rules: Optional[List["rules_engine.Rule"]] = None)
     for number, _secret, rule_id, title, severity, confidence in hits:
         rule = rule_metadata.get(rule_id)
         fixture = fixtures.get(_secret)
+        client_key = client_keys.get(_secret)
         material = next((key for key in private_material if key.line == number and key.value == _secret), None)
         snippet, context = _evidence_text(sf, number, material.raw if material else _secret)
         column = (material.column if material else structured_sites.get((number, _secret),
@@ -433,8 +441,11 @@ def scan_file(sf: SourceFile, rules: Optional[List["rules_engine.Rule"]] = None)
         findings.append(Finding(
             rule_id=rule_id, title=title, file=sf.rel, line=number, severity=severity,
             cwe="CWE-798", confidence=confidence, engines=["secrets"],
-            description=fixture_description(fixture) if fixture else rule.message if rule else "",
-            fix=FIXTURE_ADVICE if fixture else rule.fix if rule else "",
+            description=(fixture_description(fixture) if fixture else
+                         client_key_description(client_key) if client_key else
+                         rule.message if rule else ""),
+            fix=(FIXTURE_ADVICE if fixture else PUBLIC_CLIENT_ADVICE if client_key else
+                 rule.fix if rule else ""),
             snippet=snippet, context=context,
             column=column, end_column=material.end_column if material else column + len(_secret) if column else 0,
             end_line=material.end_line if material else number,

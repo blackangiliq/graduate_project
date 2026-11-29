@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from datetime import datetime, timezone
 
 from .. import firebase_check, google_key_check, keyrisk, token_check
+from ..keychecks import normalize_check, summarize_checks
 from ..flutter.context import APP_KINDS
 from ..walker import mask_secret
 from . import views
@@ -31,8 +32,12 @@ FIREBASE_KINDS = ("rtdb", "storage_list", "storage_metadata", "firestore",
 def google_status(evidence: Dict[str, Any]) -> str:
     results = evidence.get("results") or []
     outcomes = [r.get("outcome") for r in results]
-    if "accepted_from_scanner" in outcomes:
-        return "valid"
+    accepted = [r for r in results if r.get("outcome") == "accepted_from_scanner"]
+    if accepted:
+        return "public_only" if all(r.get("service_id") == "firebase_config" for r in accepted) else "valid"
+    if "authentication_rejected" in outcomes or any(
+            google_key_check.denial_reason(r) == "invalid_key" for r in results):
+        return "invalid"
     denied = [r for r in results if r.get("outcome") == "request_denied"]
     if denied:
         words = " ".join("%s %s %s" % (r.get("reason") or "", r.get("provider_error_status") or "",
@@ -47,9 +52,9 @@ def google_summary(evidence: Dict[str, Any]) -> str:
     accepted = [r.get("service", "") for r in evidence.get("results") or []
                 if r.get("outcome") == "accepted_from_scanner"]
     denied = [r.get("service", "") for r in evidence.get("results") or []
-              if r.get("outcome") == "request_denied"]
+              if r.get("outcome") in ("request_denied", "authentication_rejected")]
     other = [r.get("service", "") for r in evidence.get("results") or []
-             if r.get("outcome") not in ("accepted_from_scanner", "request_denied")]
+              if r.get("outcome") not in ("accepted_from_scanner", "request_denied", "authentication_rejected")]
     parts = []
     if accepted:
         parts.append("accepted by %s" % ", ".join(accepted))
@@ -98,13 +103,13 @@ def test_key(entry_value: str, provider: Optional[str], services: Sequence[str]
     """One key with the checker of its provider: status, summary and redacted evidence."""
     if provider == "google":
         evidence = google_key_check.check_google_services(entry_value, services)
-        return {"status": google_status(evidence), "summary": google_summary(evidence),
-                "details": views.redact(evidence, [entry_value])}
+        return normalize_check({"status": google_status(evidence), "summary": google_summary(evidence),
+                                "details": views.redact(evidence, [entry_value])})
     if provider in token_check.PROVIDERS:
         evidence = token_check.check_token(entry_value, provider)
-        return {"status": TOKEN_STATUS.get(evidence.get("outcome"), "error"),
+        return normalize_check({"status": TOKEN_STATUS.get(evidence.get("outcome"), "error"),
                 "summary": token_summary(evidence),
-                "details": views.redact(evidence, [entry_value])}
+                "details": views.redact(evidence, [entry_value])})
     return {"status": "skipped", "details": {},
             "summary": "Not tested: this type needs a dedicated checker or more information. "
                        "Passwords, private keys and generic JWTs are not sent to a guessed "
@@ -126,6 +131,10 @@ def firebase_run(job_targets: Sequence[Dict[str, Any]], *, read_content: bool,
                 result = firebase_check.check_firebase(target["kind"], target["target"],
                                                        target.get("path", ""))
             result["discovery_source"] = target.get("source", "")
+            # Preserve the discovered identity while nested pages remain separate probes.
+            result["resource_operation"] = target.get("kind")
+            result["resource_endpoint"] = target.get("endpoint") or firebase_check.target_url(
+                target["kind"], target["target"], target.get("path", ""))
             result.setdefault("operation", target.get("kind"))
             result.setdefault("endpoint", target.get("endpoint") or target.get("target"))
             results.append(result)
@@ -149,7 +158,8 @@ def _firebase_targets(result) -> List[Dict[str, Any]]:
 # ------------------------------------------------------------------ every key gets a result
 LIVE_SUMMARY = {
     "valid": "Works: %s accepted the key (%s).",
-    "restricted": "%s knows the key but refused this request (%s): it works with limits.",
+    "public_only": "%s returned public token metadata (%s); no broader access was demonstrated.",
+    "restricted": "%s denied this operation (%s); key validity and other permissions remain unknown.",
     "invalid": "%s rejected the key (%s): revoked, expired or incomplete.",
     "error": "No conclusion from %s (%s).",
 }
@@ -183,11 +193,19 @@ def check_one(key: Dict[str, Any], keys: Sequence[Dict[str, Any]], services: Seq
     masked = mask_secret(value) if value else str(item.get("value") or "")
     details: Dict[str, Any] = {}
     status, summary = "not_testable", ""
+    from ..engines.public_client_keys import identify_public_client_key
+    from ..engines.public_fixtures import identify_public_fixture
     if item.get("dismissed"):
         summary = "Not tested: the reviewer dismissed this finding."
     elif not value:
         summary = ("Not tested: the scan kept only the masked value. Scan the project again "
                    "to test it.")
+    elif identify_public_client_key(value):
+        summary = "Not tested: this exact value is a documented public SDK initialization key, not an app-owned secret."
+    elif identify_public_fixture(value):
+        summary = "Not tested: exact known public SDK test fixture. No external request; review whether runtime trust/signing uses it."
+    elif value.startswith("AIza") and not views.GOOGLE_KEY.fullmatch(value):
+        summary = "Not tested: candidate does not have the complete Google API key format. No external request."
     elif provider is not None and provider.delegate == "google":
         tested = test_key(value, "google", services)
         status, summary, details = tested["status"], tested["summary"], tested["details"]
@@ -214,28 +232,51 @@ def check_one(key: Dict[str, Any], keys: Sequence[Dict[str, Any]], services: Seq
         summary = assessed["no_check"][0] or "Not tested live."
     if status == "skipped":
         status = "not_testable"
-    assessment = keyrisk.assess(item, {"status": status}, is_app=is_app, value=value)
-    return {"ref": keyrisk.key_ref(item), "id": key["id"], "masked": masked,
+    assessment = keyrisk.assess(item, {"status": status, "details": details}, is_app=is_app, value=value)
+    return normalize_check({"ref": keyrisk.key_ref(item), "legacy_ref": keyrisk.legacy_key_ref(item),
+            "id": key["id"], "masked": masked,
             "provider": assessment["provider"], "provider_name": assessment["provider_name"],
             "kind": str(item.get("type", "")), "service": str(item.get("service", "")),
             "status": status, "summary": summary,
             "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "live": status in ("valid", "restricted", "invalid", "error"),
-            "details": details, "assessment": assessment}
+            "live": status in ("valid", "public_only", "restricted", "invalid", "error"),
+            "details": details, "assessment": assessment})
+
+
+def key_error_record(key: Dict[str, Any], *, is_app: bool = True) -> Dict[str, Any]:
+    """Isolate an unexpected checker failure without echoing exception text/secrets.
+
+    We cannot infer whether a broken checker sent a request before raising. Unknown
+    request counts are explicitly marked and never fabricated as successful probes.
+    """
+    item, value = key["item"], key.get("value", "")
+    summary = "Checker failed before usable per-request evidence was retained. Request count is unknown; other keys continue."
+    assessment = keyrisk.assess(item, {"status": "error"}, is_app=is_app, value=value)
+    return normalize_check({"id": key["id"], "ref": keyrisk.key_ref(item),
+        "legacy_ref": keyrisk.legacy_key_ref(item), "masked": mask_secret(value) if value else "",
+        "provider": assessment["provider"], "provider_name": assessment["provider_name"],
+        "kind": str(item.get("type", "")), "service": str(item.get("service", "")),
+        "status": "error", "summary": summary, "assessment": assessment,
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "live": False,
+        "request_count_known": False, "checker_failed": True,
+        "details": {"outcome": "not_tested", "attempted": False, "reason": summary}})
 
 
 def resource_record(evidence: Dict[str, Any]) -> Dict[str, Any]:
     """A Firebase / backend resource check shaped as a kept result, with its danger."""
     assessment = keyrisk.assess_resource(evidence)
-    return {"ref": keyrisk.resource_ref(evidence), "kind": "firebase", "service": "Firebase",
+    identity = {"operation": evidence.get("resource_operation") or evidence.get("operation"),
+                "endpoint": evidence.get("resource_endpoint") or evidence.get("endpoint") or evidence.get("target")}
+    return normalize_check({"ref": keyrisk.resource_ref(identity), "legacy_ref": keyrisk.resource_ref(evidence),
+            "kind": "firebase", "service": "Firebase",
             "provider": "firebase",
             "resource": keyrisk.RESOURCE_KIND.get(
-                str(evidence.get("operation") or ""),
+                str(identity["operation"] or ""),
                 ("Firebase resource", "مورد Firebase"))[0],
-            "endpoint": str(evidence.get("endpoint") or evidence.get("target") or ""),
+            "endpoint": str(identity["endpoint"] or ""),
             "status": assessment["status"], "assessment": assessment,
             "checked_at": str(evidence.get("checked_at") or ""),
-            "authenticated": assessment["authenticated"], "live": True, "details": evidence}
+            "authenticated": assessment["authenticated"], "live": True, "details": evidence})
 
 
 def keep_results(request: Request, entry, records: Sequence[Dict[str, Any]],
@@ -243,12 +284,18 @@ def keep_results(request: Request, entry, records: Sequence[Dict[str, Any]],
     """Keep the results with the scan (and in the history when the scan is saved)."""
     with entry.lock:
         checks = dict(entry.result.key_checks or {})
+        removed_refs = []
         for record in list(records) + list(resources):
-            checks[record["ref"]] = {k: v for k, v in record.items() if k != "id"}
+            normalized = normalize_check(record)
+            legacy_ref = record.get("legacy_ref")
+            if legacy_ref and legacy_ref != record["ref"]:
+                checks.pop(legacy_ref, None)
+                removed_refs.append(legacy_ref)
+            checks[record["ref"]] = {k: v for k, v in normalized.items() if k != "id"}
         entry.result.key_checks = checks
         if entry.result.scan_id and not request.state.hosted:
             try:
-                return request.state.storage().update_scan(entry.result)
+                return request.state.storage().update_scan(entry.result, removed_key_refs=removed_refs)
             except Exception:            # noqa: BLE001 - the results stay in memory
                 return False
     return False
@@ -281,10 +328,10 @@ def test_keys(request: Request) -> Dict[str, Any]:
     with_firebase = data.get("firebase", wanted is None)
     if not isinstance(with_firebase, bool):
         raise bad_request("firebase must be true or false")
-    read_content = data.get("read_content", True)
+    read_content = data.get("read_content", False)
     if not isinstance(read_content, bool):
         raise bad_request("read_content must be true or false")
-    page_limit = _budget(data, "page_limit", 5)
+    page_limit = _budget(data, "page_limit", 1)
     object_limit = _budget(data, "object_limit", 5)
     targets = targets[:MAX_FIREBASE_TARGETS] if with_firebase else []
     if not chosen and not targets:
@@ -293,41 +340,60 @@ def test_keys(request: Request) -> Dict[str, Any]:
     del firebase_keys
 
     def work(job: Job) -> Dict[str, Any]:
+        job.key_scan_id = entry.sid
         total = len(chosen) + len(targets)
         out: List[Dict[str, Any]] = []
+        firebase: List[Dict[str, Any]] = []
+        resources: List[Dict[str, Any]] = []
+        secret = [k["value"] for k in chosen if k["value"]]
+        job.result = {"sid": entry.sid, "keys": out, "resources": [], "firebase": [],
+                      "services": services, "saved": False,
+                      "counts": summarize_checks([]), "partial": True}
         for number, key in enumerate(chosen):
             job.check()
-            label = "%s %s" % (key["id"], mask_secret(key["value"]) if key["value"]
-                               else str(key["item"].get("value") or ""))
+            label = "%s %s" % (key["id"], str(key["item"].get("type") or "Credential"))
             job.event("step", "Checking %s" % label, data={"key": key["id"]})
-            item = check_one(key, keys, services, is_app)
+            try:
+                item = check_one(key, keys, services, is_app)
+            except Exception:
+                item = key_error_record(key, is_app=is_app)
             out.append(item)
+            # Publish only after this key's complete evidence is retained. Later
+            # cancellation or a slow Firebase request cannot discard finished keys.
+            job.result["saved"] = keep_results(request, entry, [item])
+            job.result["counts"] = summarize_checks(out + resources)
             job.event("result", "%s: %s, danger %s/10 (%s)" % (
                 label, item["status"], item["assessment"]["danger"],
                 item["assessment"]["level"]),
                 data={"key": key["id"], "status": item["status"],
                       "danger": item["assessment"]["danger"]})
             job.set_progress((number + 1) / max(1, total))
-        firebase = []
-        resources: List[Dict[str, Any]] = []
         if targets:
             job.event("step", "Checking %d Firebase resources without signing in (read only)"
                       % len(targets))
-            firebase = firebase_run(targets, read_content=read_content, page_limit=page_limit,
-                                    object_limit=object_limit, check=job.check)
-            for evidence in firebase:
-                record = resource_record(evidence)
-                resources.append(record)
-                job.event("result", "%s: %s (danger %s/10)" % (
-                    record["resource"], evidence.get("outcome"),
-                    record["assessment"]["danger"]),
-                    data={"status": record["status"],
-                          "danger": record["assessment"]["danger"]})
+            for number, target in enumerate(targets):
+                completed = firebase_run([target], read_content=read_content, page_limit=page_limit,
+                                         object_limit=object_limit, check=job.check)
+                for evidence in completed:
+                    evidence = views.redact(evidence, secret)
+                    record = resource_record(evidence)
+                    firebase.append(evidence)
+                    resources.append(record)
+                    job.result["resources"] = list(resources)
+                    job.result["firebase"] = list(firebase)
+                    job.result["saved"] = keep_results(request, entry, [], [record])
+                    job.result["counts"] = summarize_checks(out + resources)
+                    job.event("result", "%s: %s (danger %s/10)" % (
+                        record["resource"], evidence.get("outcome"),
+                        record["assessment"]["danger"]),
+                        data={"status": record["status"],
+                              "danger": record["assessment"]["danger"]})
+                job.set_progress((len(chosen) + number + 1) / max(1, total))
         saved = keep_results(request, entry, out, resources)
-        secret = [k["value"] for k in chosen if k["value"]]
-        return {"keys": out, "resources": views.redact(resources, secret),
+        return {"sid": entry.sid, "keys": out, "resources": views.redact(resources, secret),
                 "firebase": views.redact(firebase, secret),
-                "services": services, "saved": saved,
+                "services": services, "saved": saved, "partial": False,
+                "counts": summarize_checks(out + resources),
                 "note": "Every result is a read-only check of exactly the operation shown, at "
                         "this time, from this network. Nothing was modified or deleted; a "
                         "denied request does not prove that a key or path is safe everywhere."}
@@ -368,9 +434,9 @@ def check_google(request: Request) -> Dict[str, Any]:
     services = _services(data)
     evidence = google_key_check.check_google_services(key["value"], services)
     bound = evidence.get("key_sha256") == hashlib.sha256(key["value"].encode()).hexdigest()
-    return {"key_id": key["id"], "masked": mask_secret(key["value"]),
+    return normalize_check({"key_id": key["id"], "masked": mask_secret(key["value"]),
             "status": google_status(evidence), "summary": google_summary(evidence),
-            "bound": bound, "result": views.redact(evidence, [key["value"]])}
+            "bound": bound, "result": views.redact(evidence, [key["value"]])})
 
 
 @route("POST", "/api/scans/<sid>/keys/token", local=True)
@@ -386,11 +452,11 @@ def check_token(request: Request) -> Dict[str, Any]:
     evidence = token_check.check_token(key["value"], provider)
     bound = evidence.get("key_sha256") == hashlib.sha256(key["value"].encode()).hexdigest()
     name, endpoint = token_check.PROVIDERS[provider][0], token_check.PROVIDERS[provider][1]
-    return {"key_id": key["id"], "masked": mask_secret(key["value"]), "provider": provider,
+    return normalize_check({"key_id": key["id"], "masked": mask_secret(key["value"]), "provider": provider,
             "service": name, "endpoint": endpoint,
             "status": TOKEN_STATUS.get(evidence.get("outcome"), "error"),
             "summary": token_summary(evidence), "bound": bound,
-            "result": views.redact(evidence, [key["value"]])}
+            "result": views.redact(evidence, [key["value"]])})
 
 
 @route("POST", "/api/scans/<sid>/keys/firebase", local=True)
@@ -429,13 +495,14 @@ def check_firebase(request: Request) -> Dict[str, Any]:
     if not isinstance(read_content, bool):
         raise bad_request("read_content must be true or false")
     results = firebase_run(jobs, read_content=read_content,
-                           page_limit=_budget(data, "page_limit", 3),
+                           page_limit=_budget(data, "page_limit", 1),
                            object_limit=_budget(data, "object_limit", 5))
     # keep each result (with its danger) on the scan, as the one-button job does
     records = [resource_record(evidence) for evidence in results
                if evidence.get("endpoint") or evidence.get("target")]
     saved = keep_results(request, entry, (), records)
-    return {"results": results, "targets": jobs, "resources": records, "saved": saved}
+    return {"results": results, "targets": jobs, "resources": records, "saved": saved,
+            "counts": summarize_checks(records)}
 
 
 @route("GET", "/api/key-check/services", local=True)
@@ -445,4 +512,18 @@ def key_services(request: Request) -> Dict[str, Any]:
             "providers": [{"id": key, "name": value[0], "endpoint": value[1],
                            "method": value[2], "documentation": value[4]}
                           for key, value in token_check.PROVIDERS.items()],
-            "firebase": list(FIREBASE_KINDS)}
+            "firebase": list(FIREBASE_KINDS),
+            "catalog": [{"id": p.id, "name": p.name, "category": p.category,
+                         "live_testable": bool(p.check or p.delegate or p.id == "aws"),
+                         "operations": ([{"name": value[0], "endpoint": value[1]}
+                                          for value in google_key_check.SERVICES.values()]
+                                         if p.delegate == "google" else
+                                         [{"name": "Identity check", "endpoint": token_check.PROVIDERS[p.id][1]}]
+                                         if p.delegate == "token" and p.id in token_check.PROVIDERS else
+                                         [{"name": p.check.what, "endpoint": p.check.url}]
+                                         if p.check else
+                                         [{"name": "GetCallerIdentity (requires matching secret)",
+                                           "endpoint": "https://sts.amazonaws.com/"}]
+                                         if p.id == "aws" else []),
+                         "docs": p.docs, "no_check": list(p.no_check)}
+                        for p in keyrisk.PROVIDERS]}

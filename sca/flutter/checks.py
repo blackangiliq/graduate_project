@@ -368,7 +368,7 @@ def refine(findings: Sequence[Finding], by_rel: Mapping[str, SourceFile],
     firebase_dump: Dict[str, bool] = {}
     maps_values = _packaged_maps_values(ctx)
     for finding in findings:
-        if canonical(finding.cwe) != "CWE-798" or FIREBASE_NOTE in finding.description \
+        if canonical(finding.cwe) != "CWE-798" or finding.severity == "info" or FIREBASE_NOTE in finding.description \
                 or MAPS_CLIENT_NOTE in finding.description:
             continue
         sf = by_rel.get(finding.file)

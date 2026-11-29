@@ -113,12 +113,16 @@ def to_sarif(result: ScanResult) -> Dict[str, Any]:
         run["properties"]["app"] = {key: result.app[key] for key in APP_PROPERTIES
                                     if key in result.app}
         apis = result.app.get("apis")
-        if isinstance(apis, dict):      # the API and key inventory: counts and alerts
+        if isinstance(apis, dict):      # the presentation view supplies local original values
             run["properties"]["apiInventory"] = {
                 "summary": apis.get("summary") or {},
                 "alerts": [{"level": a.get("level"), "text": a.get("text")}
                            for a in apis.get("alerts") or [] if isinstance(a, dict)],
-                "truncated": apis.get("truncated") or {}}
+                "truncated": apis.get("truncated") or {},
+                "valuesVisible": bool(apis.get("values_visible")),
+                "keys": apis.get("keys") or [],
+                "checkSummary": apis.get("check_summary") or {},
+                "checkProbes": apis.get("check_probes") or []}
         if result.app.get("kind") in APP_KINDS:
             run["originalUriBaseIds"] = {"%SRCROOT%": {"description": {
                 "text": "The files decoded from the app package %s; they are not on disk."

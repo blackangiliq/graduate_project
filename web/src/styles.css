@@ -314,6 +314,33 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .table tr.clickable:hover td { background: var(--surface-2); }
 .table tr.selected td { background: var(--accent-soft); }
 .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.key-table, .probe-table { table-layout: fixed; }
+.key-table { min-width: 720px; }
+.probe-table { min-width: 560px; }
+.key-table th, .key-table td, .probe-table th, .probe-table td { overflow-wrap: anywhere; padding-inline: 8px; }
+.key-table .badge, .probe-table .badge { max-width: 100%; white-space: normal; height: auto; min-height: 21px; padding-block: 2px; }
+.key-table .btn { max-width: 100%; white-space: normal; height: auto; min-height: 28px; }
+.key-table .btn svg { flex-shrink: 0; }
+.key-table .col, .key-table .col > * { min-width: 0; max-width: 100%; }
+.key-details-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.endpoint-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.endpoint-counts .stat { padding: 10px 12px; }
+.endpoint-counts .stat .n { font-size: 23px; }
+.endpoint-counts .stat .l { overflow-wrap: anywhere; }
+.endpoint-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px; cursor: pointer; list-style: none; }
+.endpoint-summary::-webkit-details-marker { display: none; }
+.endpoint-summary .badge { height: auto; min-height: 21px; white-space: normal; overflow-wrap: anywhere; }
+.endpoint-result[open] > .endpoint-summary { border-bottom: 1px solid var(--border); }
+.endpoint-expand { color: var(--link); }
+.endpoint-expand::after { content: " +"; }
+.endpoint-result[open] .endpoint-expand::after { content: " −"; }
+.endpoint-url { display: block; white-space: normal; line-height: 1.5; }
+.endpoint-response { margin: 0; padding: 14px; border-radius: var(--radius-sm); background: var(--code-bg); color: var(--code-text); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-height: 480px; overflow: auto; }
+.endpoint-log { padding-inline-start: 20px; max-height: 220px; overflow: auto; }
+@media (max-width: 900px) {
+  .endpoint-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .endpoint-summary { grid-template-columns: minmax(0, 1fr); }
+}
 
 .empty { text-align: center; padding: 40px 20px; color: var(--text-3); }
 .empty h3 { color: var(--text-2); margin-bottom: 6px; }

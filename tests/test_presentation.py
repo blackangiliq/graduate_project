@@ -1,4 +1,5 @@
 """Original UI/export evidence must not change analysis, feedback or archive identities."""
+import hashlib
 import json
 import re
 import zlib
@@ -157,3 +158,113 @@ def test_original_pdf_keeps_evidence_after_old_character_limits(scanned):
     assert "complete-value-tail" in content
     assert "Original values are shown" in content
     assert "Keys are masked" not in content
+
+
+def test_local_key_and_operation_tables_preserve_multiline_key_text():
+    value = "-----BEGIN PRIVATE KEY-----\n" + "fixture-line-" * 80 + "\n-----END PRIVATE KEY-----\n"
+    apis = {"values_visible": True, "keys": [{"value": value}], "check_probes": [{"key": value}]}
+    tables = {name: rows for name, _, rows in api_tables(apis)}
+    assert tables["Keys, tokens and passwords"][0][2] == value
+    assert tables["Live check operations"][0][0] == value
+    html = render_html(ScanResult("fixture.apk", app={"apis": apis}))
+    assert html.count(escape(value)) == 2 and "white-space:pre-wrap" in html
+
+
+def test_exports_keep_operation_counts_evidence_and_original_key(scanned):
+    from sca import keyrisk
+
+    original, value, _ = scanned
+    item = original.visible_apis["keys"][0]
+    original.key_checks = {keyrisk.key_ref(item): {
+        "status": "public_only", "masked": "fixt***tail", "checked_at": "2026-11-29T10:00:00Z",
+        "details": {"results": [
+            {"service": "Firebase public configuration", "service_id": "firebase_config",
+             "outcome": "accepted_from_scanner", "http_status": 200,
+             "interpretation": "Public configuration only; no private data access."},
+            {"service": "Gemini model catalog", "service_id": "gemini_models",
+             "outcome": "request_denied", "http_status": 403,
+             "reason": "API disabled <not a safety verdict>"},
+        ]},
+    }, "unavailable": {"status": "not_testable", "summary": "No read-only operation."}}
+    before = json.dumps(original.to_dict(), sort_keys=True)
+
+    view = view_result(original)
+    apis = view.app["apis"]
+    assert apis["check_summary"] == {
+        "attempted": 2, "succeeded": 1, "denied": 1, "invalid": 0,
+        "inconclusive": 0, "not_tested": 1,
+    }
+    assert apis["keys"][0]["value"] == value
+    assert apis["keys"][0]["check"]["counts"]["attempted"] == 2
+    assert apis["keys"][0]["check"]["value"] == value
+    assert "masked" not in apis["keys"][0]["check"]
+    assert [probe["key"] for probe in apis["check_probes"][:2]] == [value, value]
+    assert "Firebase public configuration: succeeded (HTTP 200)" in apis["keys"][0]["live_test"]
+    assert "Gemini model catalog: denied (HTTP 403)" in apis["keys"][0]["live_test"]
+    rows = next(rows for name, _, rows in api_tables(apis) if name == "Live check operations")
+    assert len(rows) == 3
+    assert rows[0][0] == rows[1][0] == value
+    assert "fixt***tail" not in json.dumps(view.to_dict())
+    sarif_inventory = to_sarif(view)["runs"][0]["properties"]["apiInventory"]
+    assert sarif_inventory["keys"][0]["value"] == value
+    assert sarif_inventory["checkProbes"][0]["key"] == value
+    html = render_html(view)
+    assert "2 attempted, 1 succeeded" in html
+    assert "API disabled &lt;not a safety verdict&gt;" in html
+    assert "no address was contacted" not in html
+    assert "2 attempted, 1 succeeded" in _pdf_text(render_pdf(view))
+    assert json.dumps(original.to_dict(), sort_keys=True) == before
+    apis["keys"][0]["check"]["details"]["results"][0]["interpretation"] = "presentation only"
+    assert json.dumps(original.to_dict(), sort_keys=True) == before
+
+
+def test_check_labels_use_exact_refs_and_never_reverse_a_shared_mask():
+    from sca import keyrisk
+
+    values = ["same-prefix-" + middle * 70 + "-same-suffix" for middle in ("A", "B")]
+    keys = [{"type": "Fixture token", "value": value, "severity": "low",
+             "value_sha256": hashlib.sha256(value.encode()).hexdigest(),
+             "locations": [{"file": "same.dart", "line": 7}]} for value in values]
+    records = {keyrisk.key_ref(key): {"status": "invalid", "masked": "same-prefix-***-same-suffix",
+                "details": {"service": "Provider %d" % i, "status": "invalid", "http_status": 401}}
+               for i, key in enumerate(keys)}
+    legacy = keyrisk.legacy_key_ref(keys[0])
+    records[legacy] = {"status": "invalid", "masked": "same-prefix-***-same-suffix",
+                       "details": {"service": "Ambiguous legacy check", "status": "invalid", "http_status": 401}}
+    original = ScanResult("fixture.apk", app={"kind": "apk"}, key_checks=records,
+                          visible_apis={"values_visible": True, "keys": keys})
+    view = view_result(original)
+    probes = view.app["apis"]["check_probes"]
+    assert [p["key"] for p in probes] == values + [legacy]
+    assert not view.key_checks[legacy]["value_available"] and "value" not in view.key_checks[legacy]
+    assert [k["check"]["value"] for k in view.app["apis"]["keys"]] == values
+    assert "same-prefix-***-same-suffix" not in json.dumps(view.to_dict())
+    assert all(record["masked"] == "same-prefix-***-same-suffix" for record in original.key_checks.values())
+
+
+def test_local_exports_include_every_key_and_probe_after_the_old_sixty_row_cap():
+    from sca import keyrisk
+
+    values = ["fixture-key-%03d-full-value-tail" % number for number in range(65)]
+    keys = [{"type": "Fixture token", "value": value, "severity": "low",
+             "value_sha256": hashlib.sha256(value.encode()).hexdigest(),
+             "locations": [{"file": "keys.dart", "line": number + 1}],
+             "dismissed": number == 64} for number, value in enumerate(values)]
+    checks = {keyrisk.key_ref(key): {"status": "invalid", "masked": "hidden-***-value",
+               "details": {"service": "probe-%03d" % number, "status": "invalid", "http_status": 401}}
+              for number, key in enumerate(keys)}
+    original = ScanResult("fixture.apk", app={"kind": "apk"}, key_checks=checks,
+                          visible_apis={"values_visible": True, "keys": keys})
+    view = view_result(original)
+    html = render_html(view)
+    pdf = _pdf_text(render_pdf(view))
+    exported = json.dumps(view.to_dict())
+    sarif = to_sarif(view)["runs"][0]["properties"]["apiInventory"]
+    assert len(sarif["keys"]) == len(sarif["checkProbes"]) == 65
+    assert "and 5 more" not in html and "and 5 more" not in pdf
+    assert "hidden-***-value" not in html + pdf + exported + json.dumps(sarif)
+    assert "dismissed" in html
+    for value in values:
+        assert html.count(value) == 2  # key row and its operation row, both complete
+        assert value in pdf and value in exported
+    assert "probe-064" in html and "probe-064" in pdf

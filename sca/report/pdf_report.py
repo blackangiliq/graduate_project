@@ -11,7 +11,7 @@ from typing import Dict, List
 
 from ..cwe import MOBILE_TOP10_2024, mobile_name
 from ..models import SEVERITIES, ScanResult
-from .html_report import (API_ROWS, APP_ROWS, api_alerts, api_summary, api_tables,
+from .html_report import (API_ROWS, APP_ROWS, api_alerts, api_check_note, api_display_rows, api_summary, api_tables,
                           api_truncated, app_overview, app_tables)
 
 COLORS = {"critical": (153, 27, 27), "high": (194, 65, 12), "medium": (180, 120, 10),
@@ -97,8 +97,7 @@ def render_pdf(result: ScanResult) -> bytes:
         apis = result.app.get("apis")
         if isinstance(apis, dict):
             line("APIs and keys", 12, "B")
-            note = ("Original values are shown; no address was contacted." if apis.get("values_visible")
-                    else "Keys are masked; no address was contacted.")
+            note = api_check_note(apis)
             line(api_summary(apis) + ". " + note, 9, "",
                  (30, 30, 30), 4.5)
             if api_truncated(apis):
@@ -112,13 +111,14 @@ def render_pdf(result: ScanResult) -> bytes:
             for title, columns, rows in api_tables(apis):
                 pdf.ln(1)
                 line("%s (%d)" % (title, len(rows)), 10, "B")
-                for row in rows[:API_ROWS]:
+                displayed = api_display_rows(title, rows)
+                for row in displayed:
                     more = ", ".join("%s: %s" % (column.lower(), cell)
                                      for column, cell in zip(columns[1:], row[1:]) if cell)
                     line("  %s%s" % (row[0], "  (%s)" % more if more else ""), 8, "",
                          (60, 60, 60), 4)
-                if len(rows) > API_ROWS:
-                    line("  and %d more" % (len(rows) - API_ROWS), 8, "I", (90, 90, 90), 4)
+                if len(rows) > len(displayed):
+                    line("  and %d more" % (len(rows) - len(displayed)), 8, "I", (90, 90, 90), 4)
             pdf.ln(3)
 
     by_owasp = {}

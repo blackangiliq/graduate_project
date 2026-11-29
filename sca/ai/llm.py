@@ -91,8 +91,9 @@ class OllamaClient:
     name = "ollama"
 
     def __init__(self, host: str = DEFAULT_HOST, model: str = DEFAULT_MODEL,
-                 timeout: int = 180) -> None:
+                 timeout: int = 180, num_ctx: int = 8192) -> None:
         self.host = host.rstrip("/")
+        self.num_ctx = num_ctx          # the context window asked of the model (tokens)
         self.base_url = self.host
         self.model = model
         self.timeout = timeout
@@ -150,7 +151,7 @@ class OllamaClient:
             "model": self.model,
             "stream": False,
             "format": "json",
-            "options": {"temperature": 0, "num_ctx": 8192},
+            "options": {"temperature": 0, "num_ctx": self.num_ctx},
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}],
         }

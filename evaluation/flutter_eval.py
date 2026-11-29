@@ -68,7 +68,7 @@ LAB_TRUTH = (("Ostorlab-Insecure-Flutter", "ostorlab.json"), ("DVFA", "dvfa.json
 PROBE_BUILDS = (("debug", "debug.apk"), ("profile", "profile.apk"), ("release", "release.apk"),
                 ("release_obf", "release_obf.apk"), ("aab", "release.aab"))
 EVERYTHING = dict(use_rules=True, use_secrets=True, use_ast=True, use_bandit=True,
-                  use_semgrep=True, use_gitleaks=True, use_c_memory=True, use_flutter=True)
+                  use_semgrep=True, use_gitleaks=True, use_flutter=True)
 MAIN_CONFIG = "All static engines"
 
 

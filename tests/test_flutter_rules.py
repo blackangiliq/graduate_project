@@ -408,7 +408,8 @@ def test_flutter_test_folders_are_test_code_and_languages_are_unchanged():
     assert is_test_path("integration_test/flows/login.dart")
     assert is_test_path("test_driver/main.dart")
     assert not is_test_path("lib/integration_testing/data_loader.dart")
-    assert len(CODE_LANGUAGES) == 22 and "dart" in CODE_LANGUAGES
+    assert CODE_LANGUAGES == ["python", "javascript", "typescript", "php", "java", "kotlin",
+                              "dart"]
 
 
 def test_commented_xml_and_binary_stand_ins_are_not_scanned():

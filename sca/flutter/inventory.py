@@ -284,7 +284,7 @@ _METHOD = {"getUrl": "GET", "postUrl": "POST", "putUrl": "PUT", "patchUrl": "PAT
            "headUri": "HEAD", "requestUri": "REQUEST", "download": "GET", "fetch": "GET",
            "read": "GET", "readBytes": "GET", "query": "GRAPHQL", "mutate": "GRAPHQL",
            "subscribe": "GRAPHQL"}
-CODE_LANGUAGES = ("dart", "java", "kotlin", "javascript", "typescript", "swift")
+CODE_LANGUAGES = ("dart", "java", "kotlin", "javascript", "typescript")
 
 # service identifiers: (pattern, label, service)
 _ID_PATTERNS: Tuple[Tuple[re.Pattern, str, str], ...] = tuple(
@@ -378,11 +378,20 @@ KEY_CWES = frozenset({"CWE-798", "CWE-321", "CWE-259", "CWE-260", "CWE-547"})
 # (pattern on the rule id and title, service)
 _KEY_SERVICES: Tuple[Tuple[re.Pattern, str], ...] = tuple(
     (re.compile(pattern, re.IGNORECASE), service) for pattern, service in (
+        (r"azure.{0,12}openai", "Azure OpenAI"),
         (r"(?<![a-z0-9])aws(?![a-z0-9])|amazon|(?<![a-z0-9])akia", "Amazon Web Services"),
         (r"firebase", "Firebase"), (r"google|gcp|(?<![a-z0-9])aiza", "Google"),
         (r"stripe", "Stripe"), (r"github", "GitHub"), (r"gitlab", "GitLab"),
         (r"slack", "Slack"), (r"twilio", "Twilio"), (r"sendgrid", "SendGrid"),
-        (r"mailgun", "Mailgun"), (r"openai", "OpenAI"), (r"anthropic", "Anthropic"),
+        (r"mailgun", "Mailgun"), (r"openai|chatgpt", "OpenAI"), (r"anthropic|claude", "Anthropic"),
+        (r"groq|(?<![a-z0-9])gsk_", "Groq"), (r"(?<![a-z0-9])xai(?![a-z0-9])|grok", "xAI"),
+        (r"openrouter|sk-or-v1", "OpenRouter"), (r"deepseek", "DeepSeek"),
+        (r"mistral", "Mistral AI"), (r"cohere", "Cohere"),
+        (r"hugging ?face|(?<![a-z0-9])hf_", "Hugging Face"), (r"replicate|(?<![a-z0-9])r8_", "Replicate"),
+        (r"perplexity|pplx", "Perplexity"), (r"gemini", "Google Gemini"),
+        (r"together", "Together AI"), (r"fireworks", "Fireworks AI"),
+        (r"elevenlabs|eleven ?labs", "ElevenLabs"), (r"langsmith|lsv2_", "LangSmith"),
+        (r"pinecone|pcsk_", "Pinecone"), (r"deepgram|assembly ?ai", "Speech AI"),
         (r"supabase", "Supabase"), (r"facebook", "Facebook"), (r"twitter", "X (Twitter)"),
         (r"discord", "Discord"), (r"telegram", "Telegram"), (r"mapbox", "Mapbox"),
         (r"teams|webhook\.office", "Microsoft Teams"),
@@ -395,7 +404,15 @@ _KEY_SERVICES: Tuple[Tuple[re.Pattern, str], ...] = tuple(
         (r"encryption|cipher|crypto|(?<![a-z0-9])(?:aes|iv)(?![a-z0-9])", "Encryption"),
         (r"json web token|(?<![a-z0-9])jwt(?![a-z0-9])", "JSON Web Token"),
         (r"passw|pwd|basic", "Password")))
+# the services of AI model providers: their keys get the "ai" advice and risk profile
+AI_SERVICES = frozenset({
+    "OpenAI", "Azure OpenAI", "Anthropic", "Groq", "xAI", "OpenRouter", "DeepSeek",
+    "Mistral AI", "Cohere", "Hugging Face", "Replicate", "Perplexity", "Google Gemini",
+    "Together AI", "Fireworks AI", "ElevenLabs", "LangSmith", "Pinecone", "Speech AI"})
 ADVICE = {
+    "ai": "An AI provider key lets anyone send model requests billed to the owner and read "
+          "what the account stores (files, assistants, fine-tunes, indexes, traces): revoke "
+          "it, set a spending limit, and call the model from your server.",
     "generic": "Revoke this key and issue a new one; keep it on a server that the app calls, "
                "never in the app.",
     "google": "Restrict the key in the Google Cloud console: allow only this app (package name "
@@ -1406,6 +1423,8 @@ class _Inventory:
             advice = "public"
         elif claims.get("role") == "service_role":
             advice = "service_role"
+        elif service in AI_SERVICES:
+            advice = "ai"
         elif service == "Stripe":
             advice = "stripe"
         elif service in ("Slack", "Discord", "Telegram", "Microsoft Teams"):

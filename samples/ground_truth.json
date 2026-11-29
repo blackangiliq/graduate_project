@@ -68,6 +68,7 @@
     "P15": {"cwe": ["CWE-621"], "note": "extract on request data"},
     "P16": {"cwe": ["CWE-434"], "note": "unrestricted upload"},
     "P17": {"cwe": [], "note": "safe: SHA-256"},
+    "P18": {"cwe": ["CWE-621"], "hard": true, "note": "parse_str without a result array overwrites variables"},
 
     "A01": {"cwe": ["CWE-798"], "note": "hard-coded password"},
     "A02": {"cwe": ["CWE-89"], "note": "SQL injection"},
@@ -82,19 +83,6 @@
     "A11": {"cwe": ["CWE-502"], "note": "Java deserialization"},
     "A12": {"cwe": [], "note": "safe: SHA-256"},
     "A13": {"cwe": [], "note": "safe: SecureRandom"},
-
-    "C01": {"cwe": ["CWE-242"], "also": ["CWE-120"], "note": "gets"},
-    "C02": {"cwe": [], "note": "safe: constant format string"},
-    "C03": {"cwe": ["CWE-120"], "note": "strcpy overflow"},
-    "C04": {"cwe": ["CWE-134"], "note": "format string"},
-    "C05": {"cwe": ["CWE-120"], "note": "sprintf overflow"},
-    "C06": {"cwe": [], "note": "safe: snprintf"},
-    "C07": {"cwe": ["CWE-78"], "note": "system with a caller-supplied command"},
-    "C08": {"cwe": ["CWE-120"], "note": "scanf %s"},
-    "C09": {"cwe": [], "note": "safe: bounded %15s"},
-    "C10": {"cwe": ["CWE-120"], "hard": true, "note": "memcpy with an unchecked length"},
-    "C11": {"cwe": ["CWE-190"], "hard": true, "note": "integer overflow in the allocation size"},
-    "C12": {"cwe": [], "note": "safe: constant source string"},
 
     "Y01": {"cwe": ["CWE-798"], "note": "password inside a connection URL"},
     "Y02": {"cwe": ["CWE-798"], "note": "hard-coded API key"},

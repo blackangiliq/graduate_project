@@ -51,7 +51,19 @@ def home(tmp_path, monkeypatch):
     st.cache_data.clear()
 
 
+RESCAN = "إعادة الفحص الآن"   # "scan again now"
+
+
+def rescan_choice(app: AppTest) -> None:
+    """A project scanned before offers its saved result first; these tests scan again."""
+    for radio in app.radio:
+        if (radio.key or "").startswith("existing_scan_choice_") and radio.value != RESCAN:
+            radio.set_value(RESCAN).run()
+
+
 def button(app: AppTest, label: str):
+    if label in ("Run scan", "ابدأ الفحص"):
+        rescan_choice(app)
     return next(b for b in app.button if b.label == label)
 
 
@@ -107,12 +119,12 @@ def test_splash_and_introduction_pages(monkeypatch):
     shown = " ".join(m.value for m in app.markdown)
     assert "sca-splash" in shown and "Welcome to Secure Code Analyzer" in shown
     assert not any("Scan a project to begin" in h.value for h in app.header)   # not yet
-    for title in ("How a scan works", "22 programming languages", "How a finding is decided",
+    for title in ("How a scan works", "7 programming languages", "How a finding is decided",
                   "Start scanning"):
         button(app, "Next →").click().run()
         assert not app.exception
         assert any(title in h.value for h in app.header), title
-        if title == "22 programming languages":           # the language cards and the app card
+        if title == "7 programming languages":           # the language cards and the app card
             cards = " ".join(m.value for m in app.markdown)
             assert "<b>Dart</b>" in cards and "Rules + input tracing + app checks" in cards
             assert "<b>Android apps</b>" in cards and ">.apk<" in cards
@@ -170,6 +182,7 @@ def test_dashboard_scan_flow():
     app.radio[0].set_value("العربية").run()
     assert not app.exception
     assert "درجة الأمان (التقدير F)" in [m.label for m in app.metric]   # the whole UI switches
+    rescan_choice(app)
     assert any(b.label == "ابدأ الفحص" for b in app.button)
     # right to left, but "0 / 100" must not read "100 / 0", and the scanned path must not
     # carry the file count away from its word
@@ -288,8 +301,6 @@ def test_dashboard_learning_flow():
         review = next(c for c in app.checkbox if c.label == "AI review of findings")
         assert review.value and not review.disabled
         next(c for c in app.checkbox if c.label.startswith("Deep scan")).check().run()
-        # the C/C++ memory checks find the memcpy themselves; off, so the AI can teach it
-        next(c for c in app.checkbox if c.label == "C/C++ memory checks").uncheck().run()
         button(app, "Use sample").click().run()
         button(app, "Run scan").click().run()
         assert not app.exception
@@ -300,7 +311,7 @@ def test_dashboard_learning_flow():
         button(app, "Learn from this scan").click().run()
         assert not app.exception
         pending = Storage().list_candidates("pending")
-        assert [c["cwe"] for c in pending] == ["CWE-120"]
+        assert [c["cwe"] for c in pending] == ["CWE-621"]
         assert any("Waiting for your approval (1)" in h.value for h in app.subheader)
         assert store.read_learned() == []                      # not active before approval
 
@@ -314,7 +325,7 @@ def test_dashboard_learning_flow():
         button(app, "Run scan").click().run()
         assert not app.exception
         result = app.session_state["result"]
-        assert any(f.engines == ["learned"] and "memcpy" in f.snippet for f in result.findings)
+        assert any(f.engines == ["learned"] and "parse_str" in f.snippet for f in result.findings)
         assert result.ai["llm"] == "disabled"
     finally:
         server.shutdown()
@@ -323,7 +334,7 @@ def test_dashboard_learning_flow():
 def test_rules_are_easy_to_find_with_their_file_types_and_file():
     from sca.walker import rule_extensions
     assert rule_extensions(["java"])[0] == sorted(
-        [".java", ".jsp", ".jspf", ".jspx", ".kt", ".kts", ".scala", ".groovy"])
+        [".java", ".jsp", ".jspf", ".jspx", ".kt", ".kts"])
     assert ".php" in rule_extensions(["javascript"])[1]           # <script> inside pages
     assert rule_extensions(["any"]) == (["*"], [])
 
@@ -332,8 +343,10 @@ def test_rules_are_easy_to_find_with_their_file_types_and_file():
     next(b for b in app.button if b.label == "Open the rules").click().run()
     assert not app.exception
     assert app.session_state["main_tabs_en"] == "Rules"           # the Rules tab is open
-    assert any(m.value.startswith("**Applies to:** `.") for m in app.markdown)   # file types
     assert any(c.value.startswith("Defined in sca/rules/") for c in app.caption)
+    picker = next(s for s in app.selectbox if s.label == "Choose a rule")
+    picker.set_value("PHP-SQLI-001").run()                        # a rule of one language
+    assert any(m.value.startswith("**Applies to:** `.") for m in app.markdown)   # file types
 
 
 def test_rules_tab_controls_the_rule_set(tmp_path, monkeypatch):

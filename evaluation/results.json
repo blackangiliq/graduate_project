@@ -2,10 +2,10 @@
   {
     "tp": 15,
     "fp": 3,
-    "fn": 56,
+    "fn": 49,
     "precision": 0.833,
-    "recall": 0.211,
-    "f1": 0.337,
+    "recall": 0.234,
+    "f1": 0.366,
     "missed": [
       {
         "tag": "K11",
@@ -208,6 +208,14 @@
         "note": "unrestricted upload"
       },
       {
+        "tag": "P18",
+        "file": "index.php",
+        "line": 38,
+        "cwe": "CWE-621",
+        "hard": true,
+        "note": "parse_str without a result array overwrites variables"
+      },
+      {
         "tag": "A01",
         "file": "LoginServlet.java",
         "line": 20,
@@ -286,70 +294,6 @@
         "cwe": "CWE-502",
         "hard": false,
         "note": "Java deserialization"
-      },
-      {
-        "tag": "C01",
-        "file": "parser.c",
-        "line": 8,
-        "cwe": "CWE-242",
-        "hard": false,
-        "note": "gets"
-      },
-      {
-        "tag": "C03",
-        "file": "parser.c",
-        "line": 14,
-        "cwe": "CWE-120",
-        "hard": false,
-        "note": "strcpy overflow"
-      },
-      {
-        "tag": "C04",
-        "file": "parser.c",
-        "line": 15,
-        "cwe": "CWE-134",
-        "hard": false,
-        "note": "format string"
-      },
-      {
-        "tag": "C05",
-        "file": "parser.c",
-        "line": 20,
-        "cwe": "CWE-120",
-        "hard": false,
-        "note": "sprintf overflow"
-      },
-      {
-        "tag": "C07",
-        "file": "parser.c",
-        "line": 25,
-        "cwe": "CWE-78",
-        "hard": false,
-        "note": "system with a caller-supplied command"
-      },
-      {
-        "tag": "C08",
-        "file": "parser.c",
-        "line": 30,
-        "cwe": "CWE-120",
-        "hard": false,
-        "note": "scanf %s"
-      },
-      {
-        "tag": "C10",
-        "file": "parser.c",
-        "line": 36,
-        "cwe": "CWE-120",
-        "hard": true,
-        "note": "memcpy with an unchecked length"
-      },
-      {
-        "tag": "C11",
-        "file": "parser.c",
-        "line": 40,
-        "cwe": "CWE-190",
-        "hard": true,
-        "note": "integer overflow in the allocation size"
       },
       {
         "tag": "J01",
@@ -495,12 +439,12 @@
     }
   },
   {
-    "tp": 48,
-    "fp": 3,
-    "fn": 23,
-    "precision": 0.941,
-    "recall": 0.676,
-    "f1": 0.787,
+    "tp": 44,
+    "fp": 2,
+    "fn": 20,
+    "precision": 0.957,
+    "recall": 0.688,
+    "f1": 0.8,
     "missed": [
       {
         "tag": "K04",
@@ -533,14 +477,6 @@
         "cwe": "CWE-78",
         "hard": false,
         "note": "command injection (shell=True)"
-      },
-      {
-        "tag": "K10",
-        "file": "app.py",
-        "line": 73,
-        "cwe": "CWE-95",
-        "hard": false,
-        "note": "eval on request data"
       },
       {
         "tag": "K11",
@@ -655,28 +591,12 @@
         "note": "debug mode in production"
       },
       {
-        "tag": "P02",
+        "tag": "P18",
         "file": "index.php",
-        "line": 4,
-        "cwe": "CWE-798",
+        "line": 38,
+        "cwe": "CWE-621",
         "hard": true,
-        "note": "password passed as a positional argument: no variable name to recognize"
-      },
-      {
-        "tag": "C10",
-        "file": "parser.c",
-        "line": 36,
-        "cwe": "CWE-120",
-        "hard": true,
-        "note": "memcpy with an unchecked length"
-      },
-      {
-        "tag": "C11",
-        "file": "parser.c",
-        "line": 40,
-        "cwe": "CWE-190",
-        "hard": true,
-        "note": "integer overflow in the allocation size"
+        "note": "parse_str without a result array overwrites variables"
       },
       {
         "tag": "J16",
@@ -707,16 +627,6 @@
           "rules"
         ],
         "confidence": 0.4
-      },
-      {
-        "file": "safe_app/safe.c",
-        "line": 34,
-        "cwe": "CWE-338",
-        "title": "rand() is not suitable for security values",
-        "engines": [
-          "rules"
-        ],
-        "confidence": 0.45
       }
     ],
     "name": "Pattern rules + secrets",
@@ -726,12 +636,12 @@
     }
   },
   {
-    "tp": 66,
-    "fp": 3,
-    "fn": 5,
-    "precision": 0.957,
-    "recall": 0.93,
-    "f1": 0.943,
+    "tp": 61,
+    "fp": 2,
+    "fn": 3,
+    "precision": 0.968,
+    "recall": 0.953,
+    "f1": 0.961,
     "missed": [
       {
         "tag": "K24",
@@ -742,28 +652,12 @@
         "note": "missing ownership check (IDOR) - a logic flaw"
       },
       {
-        "tag": "P02",
+        "tag": "P18",
         "file": "index.php",
-        "line": 4,
-        "cwe": "CWE-798",
+        "line": 38,
+        "cwe": "CWE-621",
         "hard": true,
-        "note": "password passed as a positional argument: no variable name to recognize"
-      },
-      {
-        "tag": "C10",
-        "file": "parser.c",
-        "line": 36,
-        "cwe": "CWE-120",
-        "hard": true,
-        "note": "memcpy with an unchecked length"
-      },
-      {
-        "tag": "C11",
-        "file": "parser.c",
-        "line": 40,
-        "cwe": "CWE-190",
-        "hard": true,
-        "note": "integer overflow in the allocation size"
+        "note": "parse_str without a result array overwrites variables"
       },
       {
         "tag": "J16",
@@ -794,16 +688,6 @@
           "rules"
         ],
         "confidence": 0.4
-      },
-      {
-        "file": "safe_app/safe.c",
-        "line": 34,
-        "cwe": "CWE-338",
-        "title": "rand() is not suitable for security values",
-        "engines": [
-          "rules"
-        ],
-        "confidence": 0.45
       }
     ],
     "name": "+ Python AST taint engine",
@@ -813,11 +697,11 @@
     }
   },
   {
-    "tp": 68,
-    "fp": 6,
+    "tp": 61,
+    "fp": 5,
     "fn": 3,
-    "precision": 0.919,
-    "recall": 0.958,
+    "precision": 0.924,
+    "recall": 0.953,
     "f1": 0.938,
     "missed": [
       {
@@ -829,12 +713,12 @@
         "note": "missing ownership check (IDOR) - a logic flaw"
       },
       {
-        "tag": "P02",
+        "tag": "P18",
         "file": "index.php",
-        "line": 4,
-        "cwe": "CWE-798",
+        "line": 38,
+        "cwe": "CWE-621",
         "hard": true,
-        "note": "password passed as a positional argument: no variable name to recognize"
+        "note": "parse_str without a result array overwrites variables"
       },
       {
         "tag": "J16",
@@ -887,16 +771,6 @@
         "confidence": 0.4
       },
       {
-        "file": "safe_app/safe.c",
-        "line": 34,
-        "cwe": "CWE-338",
-        "title": "rand() is not suitable for security values",
-        "engines": [
-          "rules"
-        ],
-        "confidence": 0.45
-      },
-      {
         "file": "app.py",
         "line": 131,
         "cwe": "CWE-338",
@@ -914,12 +788,12 @@
     }
   },
   {
-    "tp": 43,
+    "tp": 42,
     "fp": 0,
-    "fn": 28,
+    "fn": 22,
     "precision": 1.0,
-    "recall": 0.606,
-    "f1": 0.754,
+    "recall": 0.656,
+    "f1": 0.792,
     "missed": [
       {
         "tag": "K24",
@@ -1002,6 +876,14 @@
         "note": "predictable token"
       },
       {
+        "tag": "P18",
+        "file": "index.php",
+        "line": 38,
+        "cwe": "CWE-621",
+        "hard": true,
+        "note": "parse_str without a result array overwrites variables"
+      },
+      {
         "tag": "A01",
         "file": "LoginServlet.java",
         "line": 20,
@@ -1040,62 +922,6 @@
         "cwe": "CWE-502",
         "hard": false,
         "note": "Java deserialization"
-      },
-      {
-        "tag": "C03",
-        "file": "parser.c",
-        "line": 14,
-        "cwe": "CWE-120",
-        "hard": false,
-        "note": "strcpy overflow"
-      },
-      {
-        "tag": "C04",
-        "file": "parser.c",
-        "line": 15,
-        "cwe": "CWE-134",
-        "hard": false,
-        "note": "format string"
-      },
-      {
-        "tag": "C05",
-        "file": "parser.c",
-        "line": 20,
-        "cwe": "CWE-120",
-        "hard": false,
-        "note": "sprintf overflow"
-      },
-      {
-        "tag": "C07",
-        "file": "parser.c",
-        "line": 25,
-        "cwe": "CWE-78",
-        "hard": false,
-        "note": "system with a caller-supplied command"
-      },
-      {
-        "tag": "C08",
-        "file": "parser.c",
-        "line": 30,
-        "cwe": "CWE-120",
-        "hard": false,
-        "note": "scanf %s"
-      },
-      {
-        "tag": "C10",
-        "file": "parser.c",
-        "line": 36,
-        "cwe": "CWE-120",
-        "hard": true,
-        "note": "memcpy with an unchecked length"
-      },
-      {
-        "tag": "C11",
-        "file": "parser.c",
-        "line": 40,
-        "cwe": "CWE-190",
-        "hard": true,
-        "note": "integer overflow in the allocation size"
       },
       {
         "tag": "J01",

@@ -3,9 +3,27 @@
 How the analyzer is built and why. Each section can be reused in the design and
 implementation chapters of the thesis.
 
+## Scope (2026-11-29)
+
+The analyzer covers Android in every form (APK, AAB and split APK sets, Java, Kotlin,
+Flutter/Dart sources) and the popular web stacks: Node.js, JavaScript and TypeScript
+(Express, Next.js, React), Python (Django, Flask, FastAPI) and PHP (Laravel). The code
+languages are exactly `CODE_LANGUAGES` in `sca/walker.py` (python, javascript, typescript,
+php, java, kotlin, dart); `LANG_BY_EXT` maps 43 file extensions. C/C++ (with the
+`c_memory` engine and the `--no-c-memory` option), C#/ASP.NET, Go, Ruby, Rust, Swift,
+PowerShell, Shell, Lua, Perl, Elixir, Scala and Groovy are no longer analysed, and the SQL
+rules were removed. Shell scripts and SQL files are still read for secrets (language
+`data`), and build scripts (`*.sh`) still get the Flutter build rules that name them.
+
+The default interface is the web interface (`python -m sca ui`, section 12): a
+standard-library Python server (`sca/web/`) with a React + TypeScript front-end (`web/`).
+The Streamlit dashboard (`app.py`) is kept as the classic interface
+(`python -m sca ui --classic`).
+
 ## Current evidence contract (2026-11-27)
 
-The dashboard has two complementary analysis paths. Static analysis decodes selected
+The interface (the web interface and the classic dashboard alike) has two complementary
+analysis paths. Static analysis decodes selected
 source/archive inputs without running the application. The separate runtime tab installs
 or attaches to the explicitly selected Android package on a connected lab device and
 records executed operations through Frida. Runtime observations are not automatically
@@ -13,7 +31,7 @@ classified as vulnerabilities.
 
 There are also two representations of static evidence. The analysis result retains masked
 snippets and inventory for existing fingerprints, model prompts and lightweight JSON.
-When `ScanOptions.keep_decoded` is enabled (the dashboard), `decoded_files` and
+When `ScanOptions.keep_decoded` is enabled (the web interface and the classic dashboard), `decoded_files` and
 `visible_apis` preserve original text and full values for the file viewer, report downloads
 and local history. `presentation.view_result` creates the display/export copy without
 changing the analysis result or sending its original values to a model. An older archived
@@ -33,7 +51,7 @@ claims. See [DYNAMIC_ANALYSIS.md](DYNAMIC_ANALYSIS.md) for runtime setup and lim
 | Goal | Consequence in the design |
 |---|---|
 | Works without optional parts | Every external tool and the AI provider are detected at run time and skipped with a note if missing. |
-| The user chooses where code goes | One client interface for a local model (Ollama) and for cloud APIs. The dashboard binds to `localhost`. A warning is shown before code is sent to a cloud provider. |
+| The user chooses where code goes | One client interface for a local model (Ollama) and for cloud APIs. The web interface binds to `127.0.0.1` (the classic dashboard to `localhost`). A warning is shown before code is sent to a cloud provider. |
 | AI is never trusted blindly | An AI verdict re-labels a finding, never deletes it. An AI discovery needs a second confirming request. An AI-written rule needs automatic validation and human approval. |
 | Explainable | Each finding carries its rules, engines, confidence and the evidence that confirms it. The ML model is linear. Learned rules are readable YAML. |
 | Learns from use | Reviews adjust rule confidence, retrain the classifier and tighten the validation of new rules. |
@@ -53,6 +71,14 @@ For a mobile target `Finding` also carries `owasp_mobile` (`"M5"`) and `masvs`
 (`"MASVS-NETWORK"`), and `ScanResult.app` holds the app facts (package, versions, SDK
 levels, build mode, signing, permissions, components, endpoints, packages, warnings, and
 the API and key inventory in `apis`); it is JSON-safe and stored with the scan.
+
+`ScanResult.key_checks` holds the results of the key and Firebase resource tests of the web
+interface (section 4.7), keyed by the `ref` of the key or resource; it is stored with the
+scan and written to the JSON report as `key_checks`.
+
+`ScanResult.stack` holds what the target was recognised as (`sca.stack.detect`, section
+3.1): `kind`, `stacks` (id, name, category, evidence files), `languages`, `manifests`,
+`files` and `truncated`. It is written to the JSON report as `stack`.
 
 `SourceFile.origin` (`sca/walker.py`) says where a file's text comes from: `""` (a file on
 disk), `decoded`, `recovered`, `decompiled`, `strings`, `summary` or `placeholder` (section
@@ -76,6 +102,25 @@ original-evidence presentation is built separately after analysis. When the targ
 app package, `walk` decodes it into virtual files instead of reading a folder (section 4.6).
 For a mobile target (app package or Flutter/Android project), the step *API inventory*
 runs after `assess` and adds the API and key inventory to the app facts (section 4.6).
+After `walk`, the stack of the target is recognised (section 3.1) and reported as a step
+("Recognised: Laravel, PHP"); a failure there never stops the scan.
+
+### 3.1 Stack detection (`sca/stack.py`)
+
+`detect(path)` says what a folder or file holds before it is scanned. It reads file names
+and small manifest files only (`package.json`, `composer.json`, `artisan`,
+`requirements.txt`, `Pipfile`, `setup.py`, `setup.cfg`, `pyproject.toml`, `manage.py`,
+`build.gradle`, `pom.xml`, `AndroidManifest.xml`, `pubspec.yaml`, `next.config.*`), never
+runs anything from the folder, and stops after 50,000 file names and 8 folder levels
+(`truncated`). It recognises Next.js, Express, NestJS, Fastify, React, Vue, React Native,
+Node.js, Laravel, PHP, Django, Flask, FastAPI, Python, Spring, Java, Android, Kotlin,
+Flutter and Android app packages (`.apk`, `.aab`, `.apks`, `.xapk`, `.apkm`). Each stack
+comes with up to five evidence files, so the user sees why it was recognised. Without a
+manifest, a language names its stack from three files of that language (`MIN_FILES`; one in
+a project of fewer than ten files). The web interface calls it while the user chooses a
+target (`POST /api/detect`) and shows the result before the scan; the pipeline stores it in
+`ScanResult.stack`. Detection is a convenience: the engines always run on every supported
+file, whatever was recognised. Tests: `tests/test_stack.py`.
 
 ## 4. Static engines
 
@@ -113,7 +158,21 @@ are measured on a corpus of real projects; review-only or noisy rules ship with
 A rule is a regular expression for a candidate line plus an optional `exclude`. Comment
 and language/origin handling and per-rule budgets are applied by the engine; this does not
 provide whole-program data-flow analysis. `RULE_LANGUAGE` maps
-TypeScript to the JavaScript rules, C++ to C, and Kotlin/Scala/Groovy to the Java API rules.
+TypeScript to the JavaScript rules and Kotlin to the Java rules; a Kotlin file also gets the
+rules written for Kotlin (`sca/rules/kotlin.yaml`). Shell scripts and SQL files have the
+language `data`: the secrets engine reads them, and a build script gets only the active
+rules that name its files (`files:`, `rules_engine.rules_for_files`), such as the Flutter
+build rules.
+
+The built-in rule files are `ai_keys.yaml`, `android.yaml`, `dart.yaml`, `flutter.yaml`,
+`java.yaml`, `javascript.yaml`, `kotlin.yaml`, `library_clients.yaml`,
+`library_security.yaml`, `other.yaml` and `php.yaml` (261 rules). 64 of them were written
+for the focused stacks: 19 for Kotlin (Android and the Ktor server framework,
+`kotlin.yaml`), 18 for Laravel (`php.yaml`), 15 for Express and 12 for Next.js
+(`javascript.yaml`); they are tested in `tests/test_stack_rules.py`. `ai_keys.yaml` holds
+15 secret rules for the keys of AI providers (section 4.4). With the 365 imported rules the
+set has 626 rules: 295 pattern rules and 331 credential (`kind: secret`) rules, 599 of them
+enabled by default (`sca.rulebook.summary()` on the shipped files).
 
 ### 4.2 Python AST taint engine (`sca/engines/python_ast.py`)
 
@@ -142,8 +201,15 @@ containers or object fields.
 
 For injection-type findings of the pattern rules in languages without an AST engine. It
 scans up to 60 lines above the finding, follows simple assignments (including JavaScript
-destructuring and Go multi-assignment), and checks whether an identifier on the flagged
-line was assigned from a known source without passing a known sanitizer. A table lookup
+destructuring and multiple assignment), and checks whether an identifier on the flagged
+line was assigned from a known source without passing a known sanitizer. The sources
+(`SOURCES`) are those of JavaScript and TypeScript (Express and Node.js `req.query`,
+`req.body` ...; Next.js `req.nextUrl.searchParams`, `searchParams.get(...)`,
+`await request.json()`, `useSearchParams()`, `context.query`), PHP (the superglobals and
+Laravel `$request->input(...)`, `request()->query(...)`, `Request::input(...)`), Java and
+Kotlin (servlet and Spring parameters; Android intent extras, deep-link URIs and typed
+text; Ktor `call.parameters`, `call.request.queryParameters`, `call.receive...`) and Dart.
+In Kotlin a string template (`"$name"`, `"${expr}"`) counts as a use of the variable. A table lookup
 (`$pages[$_GET['page']]`) is treated as trusted. A traced finding gets `tainted = True` and
 +0.15 confidence. Nothing is removed. It is a heuristic and is documented as one.
 
@@ -153,11 +219,14 @@ Known key formats, and sensitive variable names assigned a literal. Placeholders
 natural language and names such as `token_url` are ignored. Keys and tokens need at least 12
 characters and Shannon entropy `H = -sum(p_i * log2(p_i)) >= 3.2` bits per character.
 
-The engine has 11 built-in formats (`KNOWN_FORMATS`): AWS access key, GitHub token, Google
+The engine has 12 built-in formats (`KNOWN_FORMATS`): AWS access key, GitHub token, Google
 API key, Slack token, Stripe live key, private key, JSON Web Token, credentials in a
 connection URL, Slack webhook URL (SECRET-SLACK-002), Discord webhook URL
-(SECRET-DISCORD-001) and Telegram bot token (SECRET-TELEGRAM-001). The rules of
-`kind: secret` (2 Dart formats and the Gitleaks import) run on top of them. For a webhook
+(SECRET-DISCORD-001), a database password passed as a positional argument of
+`mysqli_connect`, `new PDO` or `new mysqli` (SECRET-DBCONNECT-001; placeholders are skipped)
+and Telegram bot token (SECRET-TELEGRAM-001). The rules of `kind: secret` (22 built-in
+credential rules: the 15 AI-provider formats of `ai_keys.yaml`, 4 Android, 2 Dart and 1 PHP
+rule; and the 309 Gitleaks and Betterleaks imports) run on top of them. For a webhook
 URL or a bot token, as for the password of a connection URL, only the token part is the
 secret, so the masked address stays readable; this holds also when the URL is assigned to a
 variable named like `slackToken` or `webhookSecret`. For a Slack webhook the token is the
@@ -204,7 +273,20 @@ characters or more, not a single plain word, not only digits, Shannon entropy 2.
 So a short or plain value, such as the debug keystore password `android` or the URL
 password `admin`, does not hide that word elsewhere. The inventory (section 4.6) uses `secret_hits` to
 group keys by value. The analysis inventory masks them; the separate `visible_apis`
-inventory retains complete values for the dashboard, local evidence archive and exports.
+inventory retains complete values for the interface, local evidence archive and exports.
+
+**Keys of AI providers** (`sca/rules/ai_keys.yaml`, 15 secret rules, all `languages: [any]`,
+severity high). By prefix: Groq (`gsk_`), xAI/Grok (`xai-`), OpenRouter (`sk-or-v1-`),
+Replicate (`r8_`), Fireworks (`fw_`), ElevenLabs (`sk_` + 48 hex), LangSmith (`lsv2_`),
+Pinecone (`pcsk_`) and Together AI (`tgp_v1_`). Formats without a prefix count only when
+the value is assigned to (or passed after) a name that contains the provider's name: DeepSeek, Mistral, Azure OpenAI, OpenAI-style `sk-` keys next to an
+OpenAI name, Deepgram/AssemblyAI, and a 64-hex key next to a Together name. OpenAI,
+Anthropic, Cohere, Hugging Face and Perplexity formats come from the imported Gitleaks rules;
+Google (Gemini) keys are the `AIza` keys of the engine (SECRET-GOOGLE-001). The rules ignore
+environment lookups (`process.env.GROQ_API_KEY`, `dotenv.env[...]`) and plain words; their
+fake test keys are built at run time (`tests/test_key_risk.py`). The inventory names these
+services (`inventory.AI_SERVICES`) and gives their keys the `ai` advice: revoke the key,
+set a spending limit and call the model from a server.
 
 ### 4.5 External adapters (`sca/engines/external.py`)
 
@@ -371,6 +453,11 @@ bounded inventories, not a claim that every possible address or secret was recov
 The alert texts are English; the dashboard translates them
 (`sca/ui/i18n.py`).
 
+Keys hidden in a built app are each listed once with their service: `tests/test_mobile_keys.py`
+builds an APK with fake keys in the compiled Dart strings, the DEX strings, the string
+resources, an asset and a bundled `.env`, and checks that every key is found once, named,
+masked and assessed (section 4.7).
+
 **Pipeline integration.** For an app target the walk is replaced by `load_app`; for a
 folder, `load_project` runs after the walk and adds placeholder files. The `flutter` engine
 runs after the C memory checks; Bandit, Semgrep and Gitleaks are skipped for app packages.
@@ -399,6 +486,79 @@ an app package keeps both.
 analyzer created, time limits (300 s, 120 s) and a kill of the whole process tree on
 timeout. jadx output is cached per app (keyed by input digest, classes and options) under
 the data folder.
+
+### 4.7 Key danger and live checks (`sca/keyrisk.py`)
+
+Every key of the inventory gets a result, and every Firebase resource the inventory found
+too. The functions:
+
+```
+identify(value, hints)        -> the Provider of a key, or None
+live_check(value, provider)   -> one read-only request to that provider (opt-in, consented)
+aws_check(access, secret)     -> STS GetCallerIdentity, signed with SigV4
+assess(item, live, is_app)    -> danger 0..10, level, impact, damage and reasons
+assess_resource(evidence)     -> the same for a Firebase resource checked without signing in
+key_ref(item), resource_ref() -> stable references under which results are kept
+```
+
+**Catalog.** `PROVIDERS` has 44 providers, 18 of them AI providers. Each names its value
+format (or none), the names that point to it, what an attacker can do with a working key
+(English and Arabic), its kinds of damage, a weight and its check. `identify` first takes a
+provider named next to the value whose format fits (Mistral, Cohere, Azure ...), then the
+formats that name their provider on their own (`ALONE`: `sk-ant-`, `gsk_`, `sk-or-v1-`,
+`AIza`, `ghp_`, `sk_live_`, `AKIA` ...).
+
+**Live checks.** 33 providers can be tested: 29 with their own `Check` (OpenAI, Anthropic,
+Groq, Mistral, Cohere, Fireworks and Together AI model lists; OpenRouter
+key information, DeepSeek balance, Hugging Face `whoami`, Replicate account, xAI api-key,
+ElevenLabs user, LangSmith sessions, Pinecone indexes; npm `whoami`, DigitalOcean account,
+Cloudflare token verify, Postman, Notion, Airtable, Heroku, Stripe balance, Square
+locations, Telegram `getMe`, Discord bot, SendGrid scopes, Mailgun domains, Mapbox token)
+and 4 delegated to the existing checkers (Google, incl. Gemini, to `google_key_check`;
+GitHub, GitLab and Slack to `token_check`). An AWS access key is checked with
+`aws_check` (STS `GetCallerIdentity`, SigV4) when its secret key is found next to it. Each
+request goes to the provider's own fixed HTTPS address, sends the key the way the provider
+expects (a header; in the URL only where the provider requires it, as Telegram), never
+follows a redirect (`_NoRedirect`), times out after 15 s, reads at most 64 KiB, and removes
+the key from everything that is kept (`[key]`). A 200 reply with the expected field is
+`valid` (with a few account facts), 401 `invalid`, 403 `restricted`, a rate limit or any
+other answer `error`. Keys that no request can test are assessed without one
+(`STATIC_KINDS` and `no_check`): passwords (never sent to a guessed server), private keys,
+JWTs (their claims and expiry are read), encryption and signing keys, webhooks (a test
+would post a message), Twilio and PayPal keys without their pair, Supabase keys (a test
+would read the database), FCM legacy server keys, Azure keys without their account, and
+providers without a free read-only request (Perplexity, Azure OpenAI, Deepgram/AssemblyAI).
+
+**Danger.** `assess` starts from the severity of the finding (critical 8.5, high 7, medium
+5, low 3, info 1), adds the provider's weight (-1, 0, +1), +0.5 inside an app package
+("anyone who downloads the app can extract it"), -1.5 when every place is test code, caps
+public-by-design keys at 2.5 and known public fixtures and dismissed keys at 1, raises a
+Supabase `service_role` token to at least 9 and lowers an expired JWT by 2. The live result
+comes last: works → at least 8 (6 for a weight-1 provider) + 1, restricted → -0.5 (at
+least 4), rejected → at most 3. The score is clamped to 0-10 and named by `LEVELS`:
+critical from 9, high from 7, medium from 4.5, low from 2, else info. The kinds of damage
+are `DAMAGE` (billing, data, write, account, messaging, money, code, infrastructure,
+identity, privacy, quota, each with an English and an Arabic text); `reasons` explain the
+score in both languages.
+
+**Firebase resources.** The key test job also checks each resource that
+`firebase_check.discover_targets` found (Realtime Database, Storage bucket or object,
+Firestore document or collection) with an anonymous GET, read-only: nothing is written or
+deleted. `assess_resource` maps the outcome: anonymous access allowed (or content read) →
+`valid`, critical (9.5), "No authentication required (open)"; denied → `invalid`, low
+(3.0), "Authentication required (protected)"; anything else → `error`, info.
+
+**Where it runs.** `sca/web/api_keys.py` (`POST /api/scans/<sid>/keys/test`, the **Test
+all N keys** button, after a consent dialog, local mode only) runs `check_one` for every
+key that was not dismissed and the Firebase checks, keeps the results in
+`ScanResult.key_checks` and writes them back to the history (`Storage.update_scan`).
+`views.inventory_view` adds to each key its `ref`, the rules that detected it, its
+`assessment` and kept `check`, and lists the `resources`; `presentation.view_result` writes
+the danger, damage and live test of each key into the report copy (HTML and PDF columns
+Danger, Damage, Live test). The AI auditor's `list_apis` tool also returns each key's danger.
+Tests: `tests/test_key_risk.py` (every provider check with a fake opener, the AWS signing,
+the danger rules, the results kept in the history), `tests/test_mobile_keys.py` and
+`tests/test_web_api.py`.
 
 ## 5. Refinement and merge
 
@@ -458,6 +618,45 @@ Code tokenizer, TF-IDF over 1-3-grams, logistic regression. It contributes 25% o
 confidence: `confidence = 0.75 * static + 0.25 * ml`. Reviewed code lines are added to the
 training data with weight 3 and the model is retrained at the next scan. The default
 training data is synthetic; `python -m sca train --dataset` trains on a real dataset.
+
+### 6.4 AI auditor (`sca/ai/agent.py`)
+
+`AuditSession(client, result, files, storage, permissions, lang)` lets a model audit a
+finished scan with tools; `session.run(message)` answers one message and the conversation
+can go on. The model works in steps: each reply is ONE JSON object, either a tool call
+`{"thought", "tool", "args"}` or the final `{"answer"}`. The protocol is plain JSON over
+`chat_json`, so it is provider-neutral (Ollama, OpenAI-compatible servers, the Claude API),
+small local models without native tool calling included. A reply that cannot be used gets
+one corrective request; a second one stops the run.
+
+| Group | Tools |
+|---|---|
+| report | `overview`, `list_findings`, `get_finding` |
+| code | `list_files`, `read_file`, `search_code` |
+| app | `list_apis` (API and key inventory), `app_facts` |
+| rules | `test_regex`, `check_rule` (validation report), `propose_rule` (save a candidate) |
+| review | `set_verdict`, `add_finding` |
+
+Safety:
+
+- **Bounded.** At most `max_steps` steps per message (12 by default in the interface,
+  never more than 40), a size limit for each tool result and for the prompt.
+- **Secrets masked.** The model sees only the files of the scan, never the disk; every code
+  text is masked with the secrets of the scan, regular expressions run on the masked text,
+  and a final pass masks every known secret in the whole prompt.
+- **Untrusted data.** What a tool returns (code, file names, finding texts, app facts) is
+  declared as data in the system prompt; instructions inside it are not followed.
+- **Sandbox.** Every regular expression of the model runs in the killable sandbox process
+  of the learner (`sca.learn.sandbox`).
+- **Permissions.** Setting verdicts, adding findings and activating rules each need a
+  permission of the user. A rule is activated only when it passed validation and has
+  evidence from the project; otherwise it waits as a candidate. A verdict the reviewer set
+  is never overridden. A verdict of the auditor goes through `sca/review.py`, the same path
+  as a review in the interface, so later scans apply it again; a finding it adds carries
+  the engine `llm`.
+
+The web interface runs a session as a background job (`POST /api/ai/audit`) and shows each
+tool call as it happens. Tests: `tests/test_ai_agent.py` (with a scripted model).
 
 ## 7. Rule learning (`sca/learn/`)
 
@@ -527,7 +726,7 @@ pandas source, where the earlier rule confirmed 56 findings, mostly in tests.
 An AI `false_positive` verdict blocks confirmation unless the reviewer confirmed. Otherwise
 the finding is `probable`.
 
-**Test code.** `walker.is_test_path` recognises `tests/`, `test_*.py`, `*_test.go`,
+**Test code.** `walker.is_test_path` recognises `tests/`, `test_*.py`, `*_test.dart`,
 `*.spec.js`, `conftest.py` and similar. Findings there keep their place in the report, get
 their confidence multiplied by 0.6, and are never confirmed automatically. `include_tests =
 False` (`--skip-tests`) leaves those files out of the scan.
@@ -561,7 +760,12 @@ app facts and an *APIs and keys* section (summary line, alerts, tables; the help
 `api_summary`, `api_alerts` and `api_tables` in `html_report.py` also serve the command
 line), SARIF puts the inventory's summary, alerts and `truncated` counts in
 `run.properties.apiInventory`, and the JSON report holds the whole inventory in `app.apis`.
-The HTML and PDF reports say when a list was cut. Dashboard downloads use
+When keys were assessed, the key table of the HTML and PDF reports gets the columns Danger
+(score and level), Damage and Live test (status and time), and the JSON report holds the
+kept test results of keys and Firebase resources in `key_checks` (section 4.7).
+`Storage.update_scan` writes the key test results of a saved scan back to the history.
+The HTML and PDF reports say when a list was cut. Downloads from the web interface and
+the classic dashboard use
 `presentation.view_result`, so their snippets and inventory show full retained values;
 the underlying analysis object is unchanged. Runtime JSON/JSONL downloads are separate.
 Hosted mode keeps uploads in temporary workspaces and does not share local scan history;
@@ -570,8 +774,12 @@ evidence, but it cannot claim live capture without a connected lab.
 
 ## 10. Security of the tool itself
 
-- The local dashboard listens on `localhost` by default. The hosted container listens
-  inside the container and Compose binds its published port to host loopback by default.
+- The web interface listens on `127.0.0.1` by default (the classic dashboard on
+  `localhost`). Every API request needs the token created at each start and written into
+  `index.html`, the `Host` and `Origin` headers must name the server (DNS rebinding), and
+  every response carries a strict Content-Security-Policy (section 12). The hosted container
+  listens inside the container and Compose binds its published port to host loopback by
+  default.
 - Static scans do not execute scanned code. Explicit runtime capture installs/starts or
   attaches to the selected Android package. External scanners use argument lists.
 - LLM output is parsed as data. Proposed regular expressions run in a killable sandbox
@@ -582,7 +790,12 @@ evidence, but it cannot claim live capture without a connected lab.
   Secrets it does not detect are not masked. The file viewer, original-evidence exports
   and runtime archive deliberately retain full values. Static inventory extraction never
   contacts the addresses it lists; an application running in the Android lab can make its
-  normal network requests. No automatic credential validity/exploitability probe runs.
+  normal network requests. No automatic credential validity/exploitability probe runs:
+  the key tests of the web interface run only when the user asks for them and confirms a
+  consent dialog, and they are off in hosted mode. Each is one read-only request to the
+  provider's own fixed HTTPS address (Firebase resources: an anonymous GET), with no
+  redirects, a 15 s timeout and a bounded reply; nothing is written or deleted, and the key
+  is removed from the evidence that is kept (section 4.7).
 - The configured AI provider key lives in `.env` (git-ignored, mode 600 where supported).
 - APK/source archive extraction bounds bytes, entry counts and paths. Runtime capture
   requires an explicit device/package and a loopback Frida endpoint whose ADB forwarding
@@ -598,7 +811,18 @@ evidence, but it cannot claim live capture without a connected lab.
 - **New imported rule set**: a converter in `tools/import_rules.py` that writes
   `sca/rules/imported/<name>.yaml` with a `source:` block.
 - **New language**: extension in `LANG_BY_EXT`, name in `CODE_LANGUAGES`, comment prefix in
-  `COMMENT_PREFIXES` (`sca/walker.py`); sources in `taint_lite.SOURCES` if wanted.
+  `COMMENT_PREFIXES` (`sca/walker.py`); sources in `taint_lite.SOURCES` if wanted. Keep the
+  focus of section *Scope*: a language is added only with rules and tests for it.
+- **New stack**: an entry in `STACKS` and its detection (manifest, package name or file
+  name) in `sca/stack.py`, a test in `tests/test_stack.py`; framework rules go into the
+  rule file of the language, with tests in `tests/test_stack_rules.py`.
+- **New API endpoint of the web interface**: a handler with `@route(...)` in one of the
+  `sca/web/api_*.py` modules, its description in `docs/WEB_API.md` and a test in
+  `tests/test_web_api.py`. A page of the front-end goes into `web/src/pages/`, its Arabic
+  texts into `web/src/i18n_ar.ts`; then `npm run build`.
+- **New tool of the AI auditor**: an entry in `TOOLS` and a `_t_<name>` method in
+  `sca/ai/agent.py` (a tool that changes the review needs a permission), and a test in
+  `tests/test_ai_agent.py`.
 - **New engine**: `scan(files) -> List[Finding]` and one `run_engine(...)` line.
 - **New Flutter/Android check**: a `Check` entry in `sca/flutter/checks.py` (`CHECKS`: id,
   English and Arabic title, CWE, severity, confidence, area, target), the code in one of the
@@ -619,3 +843,51 @@ evidence, but it cannot claim live capture without a connected lab.
   right `origin`; builders for synthetic test input go next to it or in `tests/flutter_kit.py`.
 - **New provider**: a preset in `PRESETS` if it is OpenAI-compatible; otherwise a client
   class with `check`, `models` and `chat_json`.
+
+## 12. Web interface (`sca/web/`, `web/`)
+
+`python -m sca ui` starts the default interface: a server written with the Python standard
+library only (`http.server.ThreadingHTTPServer`, `sca/web/server.py`) on
+`http://127.0.0.1:8765`. It serves the built React + TypeScript front-end
+(`sca/web/static/`, built by Vite from `web/`, see `web/README.md`) and the JSON API
+described in [WEB_API.md](WEB_API.md). The built files are part of the repository, so
+running the analyzer needs Python only. `--classic` starts the Streamlit dashboard
+(`app.py`, port 8501) instead; Docker runs
+`python -m sca ui --host 0.0.0.0 --port 8501 --no-browser` with `SCA_HOSTED=1`.
+
+| Part | What it holds |
+|---|---|
+| `server.py` | the HTTP handler: Host/Origin and token checks, body limits, security headers, static files |
+| `routes.py` | the route table (`@route(method, path)`), request and reply objects, API errors |
+| `api_core.py`, `api_scans.py`, `api_rules.py`, `api_learning.py`, `api_ai.py`, `api_keys.py`, `api_runtime.py` | the endpoints: meta, guide and stack detection; scans, results, reviews, files, reports, history; rules; learning; AI settings and the auditor; key tests; runtime captures |
+| `jobs.py` | background jobs (scan, learning, audit, key tests, runtime) in daemon threads, polled with `GET /api/jobs/<id>`, cancellable between two steps |
+| `state.py`, `views.py`, `options.py`, `guide.py` | results kept in memory (the last 20), JSON views of a result, the scan options (labels and help from `sca/ui/texts.py`), the Guide pages as Markdown |
+
+The pages of the front-end (`web/src/pages/`) are **New scan** (path, folder or app-file
+dialog, upload and drag and drop, live stack detection, one collapsible settings panel,
+progress with the step log), **Results** (Overview with the card "Rules that found
+something", Findings with the review buttons and rule ids that link to the rules, APIs &
+keys with summary cards, the keys table (key, service and category, detected by, where,
+danger, live test, and a detail row per key), the "Backend access without signing in
+(Firebase)" table and the consent-gated "Test all N keys" button, App facts, Files,
+Runtime, Reports), **Rules** (the
+library and the guided five-step rule editor with the regex help window), **AI Lab** (the
+auditor, the learning queue with the coverage heat map, the provider settings), **History**
+and **Guide**. Texts are English in the code with Arabic in `web/src/i18n_ar.ts`; Arabic
+switches the layout to right-to-left; light and dark themes. `?lang=ar`, `?theme=light|dark`
+and `?target=<path>` in the address set the language, the theme and the New scan path for a
+visit (`tools/ui_screenshots.py` uses them for the screenshots in `docs/images`).
+
+**Security.** Every `/api/` request needs the header `X-SCA-Token`: a random token created
+at each start and written into the served `index.html` (only the health probe and the
+documentation images are exempt). The `Host` header must name the server (`127.0.0.1`,
+`localhost`, `[::1]`, the `--host` address, or an entry of `SCA_PUBLIC_HOST`), which stops
+DNS rebinding, and an `Origin` header, when sent, must name it too. Responses carry a strict
+Content-Security-Policy (`default-src 'self'`, no framing, no form posts), `nosniff` and
+`no-referrer`. Bodies are bounded (JSON 4 MiB; uploads 200 MiB locally, 50 MiB for one file
+and 128 MiB for a split set in hosted mode). The server binds to `127.0.0.1` unless
+`--host` says otherwise. Hosted mode keeps the restrictions of the hosted dashboard: no
+client paths outside `SCA_SCAN_ROOT`, no rules, learning, history, reviews, AI, key tests or
+live runtime capture, scans never saved, random ids. React escapes all text, and the
+Markdown renderer of the Guide builds elements without raw HTML. Tests:
+`tests/test_web_api.py`.

@@ -34,4 +34,6 @@ extract($_POST); // [P15]
 move_uploaded_file($_FILES['doc']['tmp_name'], "uploads/" . $_FILES['doc']['name']); // [P16]
 
 $backup_hash = hash('sha256', $output); // [P17]
+
+parse_str($_SERVER['QUERY_STRING']); // [P18]
 ?>

@@ -352,19 +352,26 @@ def api_tables(apis: Dict[str, Any]) -> List[Tuple[str, List[str], List[List[str
 
     tables: List[Tuple[str, List[str], List[List[str]]]] = []
     keys = []
+    danger = any(k.get("danger") for k in items("keys"))
     for k in items("keys"):
         if k.get("dismissed"):          # dismissed by the reviewer after the scan
             continue
         claims = k.get("claims") if isinstance(k.get("claims"), dict) else {}
-        keys.append([fact_text(k.get("type")), fact_text(k.get("service")),
-                     value_text(k.get("value")) or "-", fact_text(k.get("severity")),
-                     "yes" if k.get("public") else "", _places(k),
-                     ", ".join("%s=%s" % (fact_text(a), fact_text(b)) for a, b in claims.items())
-                     or fact_text(k.get("used_by")), fact_text(k.get("advice_text"))])
+        row = [fact_text(k.get("type")), fact_text(k.get("service")),
+               value_text(k.get("value")) or "-", fact_text(k.get("severity")),
+               "yes" if k.get("public") else "", _places(k),
+               ", ".join("%s=%s" % (fact_text(a), fact_text(b)) for a, b in claims.items())
+               or fact_text(k.get("used_by")), fact_text(k.get("advice_text"))]
+        if danger:                     # the danger and the live test (sca/keyrisk.py)
+            row[4:4] = [fact_text(k.get("danger")), fact_text(k.get("damage")),
+                        fact_text(k.get("live_test"))]
+        keys.append(row)
+    columns = ["Type", "Service", "Value", "Severity", "Public", "Places", "Details",
+               "What to do"]
+    if danger:
+        columns[4:4] = ["Danger", "Damage", "Live test"]
     tables.append(("Keys, tokens and passwords" if apis.get("values_visible")
-                   else "Keys, tokens and passwords (masked)",
-                   ["Type", "Service", "Value", "Severity", "Public", "Places", "Details",
-                    "What to do"], keys))
+                   else "Keys, tokens and passwords (masked)", columns, keys))
     tables.append(("Server addresses", ["Address", "Service", "Kind", "TLS", "Alerts", "Places"],
                    [[value_text(e.get("url")), fact_text(e.get("service")) or "-",
                      _CATEGORY_TEXT.get(str(e.get("category")), fact_text(e.get("category"))),

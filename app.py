@@ -58,10 +58,8 @@ DEMO_APK = ROOT / "data" / "demo" / "secure-code-analyzer-demo.apk"
 SEV_COLOR = {"critical": "#9b1c1c", "high": "#c2410c", "medium": "#a16207", "low": "#1d5f8a",
              "info": "#5f5e5a"}
 CODE_LANG = {"python": "python", "javascript": "javascript", "typescript": "typescript",
-             "php": "php", "java": "java", "c": "c", "cpp": "cpp", "csharp": "csharp",
-             "go": "go", "config": "yaml", "shell": "bash", "html": "html", "ruby": "ruby",
-             "kotlin": "kotlin", "rust": "rust", "swift": "swift", "powershell": "powershell",
-             "dart": "dart"}
+             "php": "php", "java": "java", "config": "yaml", "data": "bash", "html": "html",
+             "kotlin": "kotlin", "dart": "dart"}
 HOSTED = os.environ.get("SCA_HOSTED") == "1"
 STATUS_LABEL = {"open": "Open", "needs_review": "Needs review",
                 "likely_false_positive": "Likely false positives (AI)",
@@ -540,7 +538,6 @@ with settings.expander(t("Static engines"), expanded=True):
     use_flutter = st.checkbox(value=True, **opt("use_flutter"))
 with settings.expander(t("More engine options")):
     use_taint_lite = st.checkbox(value=True, **opt("use_taint_lite"))
-    use_c_memory = st.checkbox(value=True, **opt("use_c_memory"))
     absent = [name for name, found in mobile_tools().items() if not found]
     if len(absent) == 2:
         tools_note = missing
@@ -621,7 +618,28 @@ else:
     target = server_path
 if target:
     setup.caption(t("Selected input: %s") % ltr(untrusted(target)))
-run = setup.button(type="primary", **opt("run"))
+previous_scan = None
+reuse_previous = False
+if target and not HOSTED:
+    previous_scan = get_storage().latest_scan_for_target(target)
+    if previous_scan:
+        setup.info("يوجد فحص سابق لهذا المشروع بتاريخ " + str(previous_scan["started_at"]) +
+                   " — #" + str(previous_scan["id"]))
+        decision = setup.radio("كيف تريد فتح هذا المشروع؟",
+                               ["الاعتماد على آخر فحص محفوظ", "إعادة الفحص الآن"],
+                               key="existing_scan_choice_" + str(previous_scan["id"]))
+        reuse_previous = decision == "الاعتماد على آخر فحص محفوظ"
+        setup.caption("النتيجة المحفوظة تعكس حالة المشروع وقت الفحص السابق. اختر إعادة الفحص لتضمين تغييرات الملفات والقواعد.")
+run = setup.button("عرض آخر فحص محفوظ", type="primary") if reuse_previous else setup.button(type="primary", **opt("run"))
+if run and reuse_previous and previous_scan:
+    archived = get_storage().load_scan(previous_scan["id"])
+    if archived is None:
+        setup.error("تعذر تحميل الفحص المحفوظ. اختر إعادة الفحص.")
+    else:
+        st.session_state["result"] = archived
+        st.session_state.pop("finding_file_preview", None)
+        st.session_state["scan_log_open"] = False
+    run = False
 
 # ------------------------------------------------------------------ run a scan
 # Messages and the progress bar of a scan live in this container. It exists in every run,
@@ -653,7 +671,7 @@ if run:
                 use_bandit=use_bandit, use_semgrep=use_semgrep, use_gitleaks=use_gitleaks,
                 lang=lang, strict=strict,
                 include_tests=not skip_tests, use_taint_lite=use_taint_lite,
-                use_c_memory=use_c_memory, use_flutter=use_flutter, apk_tools=apk_tools,
+                use_flutter=use_flutter, apk_tools=apk_tools,
                 use_feedback=use_feedback, save=save_scan, use_ml=not HOSTED and use_ml,
                 keep_decoded=True,
                 exclude_dirs=[d.strip() for d in exclude_dirs.split(",") if d.strip()])

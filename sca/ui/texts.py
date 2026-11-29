@@ -36,9 +36,9 @@ SETTINGS: Dict[str, Dict[str, Tuple[str, str]]] = {
         "group": ("1. Project or app", "1. المشروع أو التطبيق"),
         "label": ("Use sample", "استخدم العيّنة"),
         "help": ("Scan the deliberately vulnerable demo app that ships with the tool "
-                 "(71 known vulnerabilities).",
+                 "(64 known vulnerabilities).",
                  "يفحص التطبيق التجريبي المليء بالثغرات عمداً والمرفق مع الأداة "
-                 "(71 ثغرة معروفة)."),
+                 "(64 ثغرة معروفة)."),
     },
     "use_rules": {
         "group": ("2. Static engines", "2. المحركات الستاتيكية"),
@@ -97,24 +97,12 @@ SETTINGS: Dict[str, Dict[str, Tuple[str, str]]] = {
     "use_taint_lite": {
         "group": ("2. Static engines", "2. المحركات الستاتيكية"),
         "label": ("Input tracing for other languages", "تتبّع المدخلات للغات الأخرى"),
-        "help": ("For JavaScript, PHP, Java, Go, C#, Ruby, C and Dart: checks whether a "
+        "help": ("For JavaScript/TypeScript, PHP, Java, Kotlin and Dart: checks whether a "
                  "variable on the flagged line was filled from user input a few lines "
                  "earlier. If yes, the finding is marked as traced and can be confirmed.",
-                 "في JavaScript و PHP و Java و Go و C# و Ruby و C و Dart: يتحقق هل المتغيّر "
+                 "في JavaScript/TypeScript و PHP و Java و Kotlin و Dart: يتحقق هل المتغيّر "
                  "في السطر المبلَّغ عنه أُخذ من مدخلات المستخدم قبل بضعة أسطر. إن كان كذلك "
                  "تُعلَّم النتيجة بأنها متتبَّعة ويمكن تأكيدها."),
-    },
-    "use_c_memory": {
-        "group": ("2. Static engines", "2. المحركات الستاتيكية"),
-        "label": ("C/C++ memory checks", "فحوص الذاكرة في C/C++"),
-        "help": ("Reads each C and C++ function from top to bottom and follows pointers and "
-                 "values read from outside (files, sockets, argv): double free, use after "
-                 "free, memory leaks, allocation sizes that can overflow, division by zero "
-                 "and out-of-bounds indexes.",
-                 "يقرأ كل دالة C و C++ من أعلاها إلى أسفلها ويتتبّع المؤشرات والقيم المقروءة "
-                 "من الخارج (الملفات والشبكة و argv): التحرير المزدوج، والاستخدام بعد "
-                 "التحرير، وتسرّب الذاكرة، وأحجام الحجز التي قد تتجاوز الحد، والقسمة على "
-                 "صفر، والفهارس خارج الحدود."),
     },
     "exclude_dirs": {
         "group": ("2. Static engines", "2. المحركات الستاتيكية"),
@@ -335,198 +323,392 @@ SETTINGS: Dict[str, Dict[str, Tuple[str, str]]] = {
 }
 
 TABS: List[Tuple[str, str, str, str]] = [
-    ("Dashboard", "اللوحة",
-     "The summary of the last scan: security score and grade, findings per severity and per "
-     "OWASP Top 10 category, the most affected files, and which engines ran. For a Flutter "
-     "or Android app also the app panel (package, build, permissions, components, signing, "
-     "packages) and the OWASP Mobile Top 10 categories.",
-     "ملخص آخر فحص: درجة الأمان وتقديرها، عدد النتائج حسب الخطورة وحسب فئات OWASP Top 10، "
-     "أكثر الملفات إصابة، والمحركات التي عملت. ولتطبيقات Flutter و Android أيضاً لوحة "
-     "التطبيق (الحزمة والبناء والصلاحيات والمكوّنات والتوقيع والاعتماديات) وفئات OWASP "
-     "Mobile Top 10."),
-    ("Findings", "النتائج",
-     "Every finding with its code, why it was (or was not) confirmed, the explanation, the "
-     "fix and the AI review. Two buttons teach the tool: Real vulnerability / False positive.",
-     "كل نتيجة مع كودها وسبب تأكيدها أو عدمه والشرح والإصلاح ومراجعة الذكاء الاصطناعي. "
-     "زرّان يعلّمان الأداة: ثغرة حقيقية / إنذار كاذب."),
+    ("New scan", "فحص جديد",
+     "Choose what to analyze: type a path, choose a Folder… or an App file…, press Upload, "
+     "or drop an APK, AAB or project ZIP on the page (several APKs together are read as one "
+     "split app). The stack of the project (Laravel, Next.js, Express, Django, Android, "
+     "Flutter ...) is recognised from its manifests and file names before the scan. All "
+     "settings are in one collapsible Scan settings panel, each with its help; Analyze shows "
+     "the progress with the step log. Samples and training labs are under Try it on a sample.",
+     "اختر ما تريد تحليله: اكتب المسار، أو اختر مجلد… أو ملف تطبيق…، أو اضغط رفع، أو اسحب "
+     "ملف APK أو AAB أو ZIP لمشروع وأفلته على الصفحة (عدة ملفات APK معاً تُقرأ كتطبيق مجزّأ "
+     "واحد). ويُعرف نوع المشروع (Laravel و Next.js و Express و Django و Android و Flutter ...) "
+     "من ملفات الإعداد وأسماء الملفات قبل الفحص. كل الإعدادات في لوحة واحدة قابلة للطي اسمها "
+     "إعدادات الفحص، ومع كل إعداد شرحه؛ وزر حلّل يعرض التقدّم مع سجل الخطوات. والعيّنات "
+     "ومختبرات التدريب تحت جرّبه على عيّنة."),
+    ("Results", "النتائج",
+     "One scan in tabs. Overview: score and grade, findings per severity and per OWASP "
+     "category, the most affected files, Rules that found something (every rule that fired, "
+     "with its count, a link to the rule and to its findings), languages, engines and the "
+     "scan log. Findings: list and detail side by side, with the code, why it was (or was "
+     "not) confirmed, the explanation, the fix and the AI review; the rule ids are links to "
+     "the rules; two buttons teach the tool: Real weakness / False alarm. APIs & keys: "
+     "every address, server, network call, configuration value and key with its places and "
+     "warnings; each key shows the rules that detected it, where it is, its danger (0-10, "
+     "level and kinds of damage) and its live test. Test all keys, after a consent dialog, "
+     "gives every key a result: a key of a known service (OpenAI, Anthropic, Groq, Gemini, "
+     "Google, GitHub, Stripe, AWS ...) gets one read-only request to that service, a key no "
+     "request can test (a password, a private key, a webhook) is assessed from what and "
+     "where it is. It also checks every Firebase resource found (database, storage, "
+     "Firestore) with an anonymous read-only request: no authentication required means open "
+     "and critical, authentication required means protected. Every check only reads; "
+     "nothing is changed or deleted. The results are kept with the scan and go into the "
+     "reports. App: the "
+     "facts of a Flutter or Android app. Files (Decoded files for an app package), Runtime, "
+     "and Reports (HTML, PDF, JSON, SARIF).",
+     "الفحص الواحد في تبويبات. نظرة عامة: الدرجة والتقدير، والنتائج حسب الخطورة وفئات OWASP، "
+     "وأكثر الملفات إصابة، والقواعد التي اكتشفت شيئاً (كل قاعدة أبلغت عن نتيجة مع عددها ورابط "
+     "إليها وإلى نتائجها)، واللغات، والمحركات، وسجل الفحص. النتائج: القائمة والتفاصيل جنباً "
+     "إلى جنب، مع الكود وسبب تأكيد النتيجة أو عدمه والشرح والإصلاح ومراجعة الذكاء الاصطناعي، "
+     "ومعرّفات القواعد روابط إليها، وزرّان يعلّمان الأداة: ثغرة حقيقية / إنذار كاذب. الواجهات "
+     "والمفاتيح: كل عنوان وخادم واستدعاء وإعداد ومفتاح مع مواضعه وتنبيهاته؛ ولكل مفتاح القواعد "
+     "التي اكتشفته وموضعه وخطورته (من 0 إلى 10 مع المستوى وأنواع الضرر) واختباره الحي. وزر "
+     "اختبر كل المفاتيح، بعد نافذة موافقة، يعطي كل مفتاح نتيجة: مفتاح الخدمة المعروفة (OpenAI "
+     "و Anthropic و Groq و Gemini و Google و GitHub و Stripe و AWS ...) يُرسل إلى خدمته بطلب قراءة "
+     "واحد، والمفتاح الذي لا يمكن اختباره بطلب (كلمة مرور أو مفتاح خاص أو webhook) يُقيَّم بحسب "
+     "نوعه ومكانه. ويفحص أيضاً كل مورد Firebase اكتُشف (قاعدة البيانات والتخزين و Firestore) بطلب "
+     "قراءة مجهول: الوصول دون مصادقة يعني أنه مكشوف وخطير (حرج)، والمصادقة المطلوبة تعني أنه "
+     "محمي. كل الفحوص للقراءة فقط، دون أي تعديل أو حذف. وتُحفظ النتائج مع الفحص وتدخل في "
+     "التقارير. التطبيق: حقائق تطبيق Flutter أو "
+     "Android. ثم الملفات (أو الملفات المفكوكة لحزمة تطبيق)، والتشغيل، والتقارير (HTML و PDF "
+     "و JSON و SARIF)."),
     ("Rules", "القواعد",
-     "Full control of the rule set: browse, filter, read, edit, switch on or off, write a "
-     "new rule, try an expression on code, import and export.",
-     "تحكم كامل بالقواعد: تصفّح وفلترة وقراءة وتعديل وتفعيل وتعطيل، وكتابة قاعدة جديدة، "
-     "وتجربة تعبير على كود، واستيراد وتصدير."),
-    ("Learning", "التعلّم",
-     "The AI proposes rules from what it found; each proposal shows its automatic checks "
-     "and waits for your approval. Also: rule track record and coverage per language.",
-     "يقترح الذكاء الاصطناعي قواعد مما اكتشفه، وكل اقتراح يعرض فحوصه الآلية وينتظر "
-     "مصادقتك. وفيه أيضاً سجل أداء القواعد والتغطية لكل لغة."),
-    ("Reports", "التقارير",
-     "Download the current scan as HTML, PDF, JSON or SARIF.",
-     "تنزيل الفحص الحالي بصيغة HTML أو PDF أو JSON أو SARIF."),
+     "The rule library: search, filter by language, origin and state, switch on or off, "
+     "import and export. The guided editor writes a rule in five steps: what it finds; the "
+     "pattern, in a coloured field that explains each part, with snippet buttons, From an "
+     "example… (a pattern built from an example line) and Ready patterns; vulnerable and "
+     "safe example lines tested as you type, and Run it on the open scan; the texts the user "
+     "reads; and Check the rule (the full check) before saving. Regex help shows the whole "
+     "regular-expression syntax, recipes and good practice.",
+     "مكتبة القواعد: بحث وفلترة حسب اللغة والمصدر والحالة، وتفعيل وتعطيل، واستيراد وتصدير. "
+     "ويكتب المحرّر الموجَّه القاعدة في خمس خطوات: ماذا تجد؛ ثم النمط في حقل ملوَّن يشرح كل "
+     "جزء منه، مع أزرار لمقاطع جاهزة، وزر من مثال… (نمط يُبنى من سطر مثال)، وأنماط جاهزة؛ ثم "
+     "أسطر مصابة وآمنة تُختبر أثناء الكتابة، وزر شغّلها على الفحص المفتوح؛ ثم النصوص التي "
+     "يقرؤها المستخدم؛ ثم افحص القاعدة (الفحص الكامل) قبل الحفظ. وزر مساعدة التعابير النمطية "
+     "يعرض صيغة التعابير النمطية كاملة مع وصفات ونصائح."),
+    ("AI Lab", "مختبر الذكاء الاصطناعي",
+     "Auditor: the AI gets the scan report and the analyzer's tools (overview, findings, "
+     "files, code search, the API inventory, app facts, regex tests, rule checks and "
+     "proposals); setting verdicts, adding findings and turning on rules that pass every "
+     "check each need your permission. Learning: proposed rules with their automatic checks "
+     "wait for your approval; learn from the open scan, from your reviews or for coverage "
+     "gaps; a coverage heat map of rules per language and weakness. AI provider: the "
+     "provider, address, model and key, saved and tested.",
+     "المدقّق: يأخذ الذكاء الاصطناعي تقرير الفحص وأدوات المحلّل (نظرة عامة، والنتائج، والملفات، "
+     "والبحث في الكود، وجرد الواجهات والمفاتيح، وحقائق التطبيق، وتجربة التعابير، وفحص القواعد "
+     "واقتراحها)؛ وتعيين الأحكام وإضافة النتائج وتفعيل القواعد التي تجتاز كل الفحوص يحتاج "
+     "كلٌّ منها إذنك. التعلّم: القواعد المقترحة مع فحوصها الآلية تنتظر موافقتك؛ تعلّم من الفحص "
+     "المفتوح أو من مراجعاتك أو لسدّ فجوات التغطية؛ وخريطة حرارية للتغطية لكل لغة وثغرة. مزوّد "
+     "الذكاء الاصطناعي: المزوّد والعنوان والنموذج والمفتاح، مع الحفظ والاختبار."),
     ("History", "السجل",
-     "Earlier scans of each project and how the score changed; any saved scan can be "
-     "opened again.",
-     "الفحوص السابقة لكل مشروع وتغيّر الدرجة، ويمكن فتح أي فحص محفوظ."),
-    ("Guide", "التعليمات",
-     "This page: how to use the tool, what every setting does, how to write rules, the "
-     "diagrams with their explanation, the references and the limits.",
-     "هذه الصفحة: طريقة الاستخدام، ووظيفة كل إعداد، وكتابة القواعد، والمخططات مع شرحها، "
-     "والمراجع، والحدود."),
+     "Saved scans with search, the score trend of each project, and delete; any saved scan "
+     "can be opened again.",
+     "الفحوص المحفوظة مع البحث، وتطوّر الدرجة لكل مشروع، والحذف؛ ويمكن فتح أي فحص محفوظ."),
+    ("Guide", "الدليل",
+     "This page: how to use the tool, what every setting does, how to write rules, Flutter "
+     "and APK, the diagrams with their explanation, the command line, the references and the "
+     "limits, and the documents of the repository.",
+     "هذه الصفحة: طريقة الاستخدام، ووظيفة كل إعداد، وكتابة القواعد، و Flutter و APK، والمخططات "
+     "مع شرحها، وسطر الأوامر، والمراجع والحدود، ووثائق المستودع."),
+    ("Classic dashboard", "الواجهة الكلاسيكية",
+     "python -m sca ui --classic starts the previous Streamlit dashboard (port 8501). Its "
+     "tabs Dashboard, Findings, Rules, Learning, Reports, History and Guide do the same work "
+     "as the pages above.",
+     "الأمر python -m sca ui --classic يشغّل لوحة Streamlit السابقة (المنفذ 8501). وتبويباتها "
+     "اللوحة والنتائج والقواعد والتعلّم والتقارير والسجل والتعليمات تؤدي عمل الصفحات أعلاه."),
 ]
 
 QUICK_START: List[Tuple[str, str]] = [
-    ("**Choose the project.** Use *Scan input* to select a folder or file, paste a local path, "
-     "or upload an archive. For a split app, select its folder or upload its APKs together. "
-     "Use the *Samples* tab for a training scan.",
-     "**اختر المشروع.** من تبويب *مصدر الفحص* اختر المجلد أو الملف أو الصق المسار أو ارفع الأرشيف. "
-     "للتطبيق المجزّأ، اختر مجلده أو ارفع ملفاته معاً. تجد تطبيقات التدريب في تبويب *العيّنات*."),
-    ("**Choose the engines.** The defaults are right for a first scan. Each option has a "
-     "small (?) that explains it.",
-     "**اختر المحركات.** الإعدادات الافتراضية مناسبة لأول فحص. بجانب كل خيار علامة (?) "
-     "تشرحه."),
-    ("**Optional: connect the AI.** Pick a provider, paste the API key, choose a model and "
-     "press *Save AI settings*. With Ollama no key is needed and nothing leaves your computer.",
-     "**اختياري: اربط الذكاء الاصطناعي.** اختر المزوّد والصق المفتاح واختر النموذج ثم اضغط "
-     "*حفظ إعدادات الذكاء الاصطناعي*. مع Ollama لا تحتاج مفتاحاً ولا يخرج شيء من حاسوبك."),
-    ("**Press Run scan.** The Dashboard tab shows the score; the Findings tab shows each "
-     "issue with its code, explanation and fix.",
-     "**اضغط ابدأ الفحص.** تبويب اللوحة يعرض الدرجة، وتبويب النتائج يعرض كل مشكلة مع "
-     "كودها وشرحها وإصلاحها."),
-    ("**Review.** Under each finding press *Real vulnerability* or *False positive*. The "
-     "tool remembers it and adjusts the rule that produced the finding.",
-     "**راجع.** تحت كل نتيجة اضغط *ثغرة حقيقية* أو *إنذار كاذب*. الأداة تتذكر ذلك وتعدّل "
+    ("**Choose the project.** On *New scan*, type a path, choose a *Folder…* or an *App "
+     "file…*, press *Upload*, or drop an APK, AAB or project ZIP on the page. Several APKs "
+     "together are read as one split app. The recognised stack (Laravel, Next.js, Android "
+     "...) appears before the scan. Samples and training labs are under *Try it on a sample*.",
+     "**اختر المشروع.** في صفحة *فحص جديد* اكتب المسار أو اختر *مجلد…* أو *ملف تطبيق…* أو "
+     "اضغط *رفع*، أو اسحب ملف APK أو AAB أو ZIP لمشروع وأفلته على الصفحة. عدة ملفات APK معاً "
+     "تُقرأ كتطبيق مجزّأ واحد. ويظهر نوع المشروع (Laravel أو Next.js أو Android ...) قبل الفحص. "
+     "والعيّنات ومختبرات التدريب تحت *جرّبه على عيّنة*."),
+    ("**Choose the engines.** The defaults are right for a first scan. *Scan settings* opens "
+     "every option with the text that explains it.",
+     "**اختر المحركات.** الإعدادات الافتراضية مناسبة لأول فحص. *إعدادات الفحص* تفتح كل خيار "
+     "مع النص الذي يشرحه."),
+    ("**Optional: connect the AI.** On *AI Lab → AI provider* pick a provider, paste the API "
+     "key, choose a model and press *Save and test*. With Ollama no key is needed and nothing "
+     "leaves your computer.",
+     "**اختياري: اربط الذكاء الاصطناعي.** في *مختبر الذكاء الاصطناعي ← مزوّد الذكاء الاصطناعي* "
+     "اختر المزوّد والصق المفتاح واختر النموذج ثم اضغط *حفظ واختبار*. مع Ollama لا تحتاج "
+     "مفتاحاً ولا يخرج شيء من حاسوبك."),
+    ("**Press Analyze.** The progress shows each step. The result opens on *Overview* with the "
+     "score; *Findings* shows each issue with its code, explanation and fix.",
+     "**اضغط حلّل.** يظهر التقدّم خطوةً خطوة. وتفتح النتيجة على *نظرة عامة* مع الدرجة، "
+     "وتبويب *النتائج* يعرض كل مشكلة مع كودها وشرحها وإصلاحها."),
+    ("**Review.** On each finding press *Real weakness* or *False alarm*. The tool remembers "
+     "it and adjusts the rule that produced the finding.",
+     "**راجع.** في كل نتيجة اضغط *ثغرة حقيقية* أو *إنذار كاذب*. الأداة تتذكر ذلك وتعدّل "
      "ثقة القاعدة التي أنتجت النتيجة."),
-    ("**Teach.** In the Learning tab press *Learn from this scan* (after a scan with AI "
-     "review and Deep scan). Read each proposed rule and approve or reject it.",
-     "**علّم الأداة.** في تبويب التعلّم اضغط *Learn from this scan* (بعد فحص مع مراجعة "
-     "الذكاء الاصطناعي والفحص العميق). اقرأ كل قاعدة مقترحة ثم صادق أو ارفض."),
-    ("**Control the rules.** In the Rules tab switch rules on or off, edit them, or write "
-     "your own.",
-     "**تحكّم بالقواعد.** في تبويب القواعد فعّل أو عطّل أو عدّل، أو اكتب قاعدتك."),
-    ("**Download the report** from the Reports tab and follow the score in History.",
-     "**نزّل التقرير** من تبويب التقارير وتابع الدرجة في السجل."),
+    ("**Teach.** In *AI Lab → Learning* press *Learn from this scan* (after a scan with AI "
+     "review and Deep scan). Read each proposed rule and approve or reject it. The *Auditor* "
+     "lets the AI check the scan with the analyzer's tools; it changes verdicts, adds "
+     "findings or turns on rules only with your permission.",
+     "**علّم الأداة.** في *مختبر الذكاء الاصطناعي ← التعلّم* اضغط *تعلّم من هذا الفحص* (بعد فحص "
+     "مع مراجعة الذكاء الاصطناعي والفحص العميق). اقرأ كل قاعدة مقترحة ثم وافق أو ارفض. "
+     "و*المدقّق* يجعل الذكاء الاصطناعي يفحص النتيجة بأدوات المحلّل، ولا يغيّر الأحكام ولا يضيف "
+     "نتائج ولا يفعّل قواعد إلا بإذنك."),
+    ("**Control the rules.** On the *Rules* page switch rules on or off, edit them, or write "
+     "your own with the guided editor; *Regex help* explains the syntax.",
+     "**تحكّم بالقواعد.** في صفحة *القواعد* فعّل أو عطّل أو عدّل، أو اكتب قاعدتك بالمحرّر "
+     "الموجَّه؛ و*مساعدة التعابير النمطية* تشرح الصيغة."),
+    ("**Download the report** from the *Reports* tab of the result and follow the score in "
+     "*History*.",
+     "**نزّل التقرير** من تبويب *التقارير* في النتيجة وتابع الدرجة في *السجل*."),
 ]
 
-# image base name in docs/images ("<name>.png" English, "<name>.ar.png" Arabic)
+# image base name in docs/images ("<name>.png" English, "<name>.ar.png" Arabic); the images
+# are drawn by tools/build_diagrams.py
 DIAGRAMS: List[Dict[str, str]] = [
     {"name": "overview",
      "title_en": "1. The whole project on one page",
      "title_ar": "1. المشروع كله في صفحة واحدة",
-     "text_en": "Read it from top to bottom as six layers. The **interface** (dashboard, "
-                "command line, launchers) starts the scan of a folder. **Static analysis** "
-                "reads the code without running it: secrets, pattern rules, the Python "
-                "taint engine, optional external scanners, and input tracing for other "
-                "languages. **Fusion and AI** merges duplicate reports into one finding, "
-                "adds the opinion of the classifier, and lets the AI provider review "
-                "findings and audit whole files. **Decision** splits findings into "
-                "confirmed and probable and computes the risk of each finding and the "
-                "score of the project. **Outputs** are the findings view, the reports and "
-                "the history. **Learning and rule control** closes the loop: your reviews "
-                "and the AI's discoveries become validated, approved rules, and the Rules "
-                "tab lets you change any rule, so the next scan is smarter.",
-     "text_ar": "يُقرأ من الأعلى إلى الأسفل كست طبقات. **الواجهة** (الداشبورد وسطر الأوامر "
-                "وملفات التشغيل) تبدأ فحص مجلد. **التحليل الستاتيكي** يقرأ الكود دون "
-                "تنفيذه: الأسرار، وقواعد الأنماط، ومحرك بايثون لتتبّع التلوّث، والماسحات "
-                "الخارجية الاختيارية، وتتبّع المدخلات للغات الأخرى. **الدمج والذكاء** يدمج "
-                "البلاغات المكررة في نتيجة واحدة، ويضيف رأي المصنّف، ويجعل مزوّد الذكاء "
-                "الاصطناعي يراجع النتائج ويدقق ملفات كاملة. **القرار** يقسم النتائج إلى "
-                "مؤكَّدة ومحتملة ويحسب خطورة كل نتيجة ودرجة المشروع. **المخرجات** هي عرض "
-                "النتائج والتقارير والسجل. **التعلّم والتحكم بالقواعد** يغلق الحلقة: "
-                "مراجعاتك واكتشافات الذكاء الاصطناعي تصبح قواعد مفحوصة ومصادَقاً عليها، "
-                "وتبويب القواعد يتيح لك تغيير أي قاعدة، فيصبح الفحص التالي أذكى."},
+     "text_en": "Read it from top to bottom. The **ways in** are the web interface (React: "
+                "New scan, Results, Rules, AI Lab, History and Guide, in English and Arabic, "
+                "light and dark), the command line and the classic Streamlit dashboard. The "
+                "web interface talks to the **local web server and its JSON API** (sca/web), "
+                "which listens on 127.0.0.1 only, checks a token, the Host and the Origin of "
+                "every request, and runs scans, key tests, learning and the AI audit as "
+                "background jobs. The middle row is the analysis: the **stack is recognised** "
+                "(Android, Kotlin, Flutter, APK/AAB, Next.js, Express, Laravel, Django ...), "
+                "the **pipeline** runs the rules, the secrets engine (known key formats, rules "
+                "and entropy), input tracing, the Python AST engine and the app checks, and "
+                "**Keys and APIs** lists every key and address, tests each key read-only when "
+                "you ask and gives it a danger from 0 to 10 and its kinds of damage, kept with "
+                "the scan. Below, the optional **AI** reviews findings, runs the deep scan, "
+                "audits the scan with the analyzer's tools and writes rules that must pass "
+                "every check, while **your reviews** (Real weakness / False alarm) are "
+                "remembered for later scans, set the confidence of each rule, and new rules "
+                "wait for your approval. Everything ends in the **results**: grade and score, "
+                "OWASP Top 10, Mobile Top 10 and MASVS, the reports (HTML, PDF, SARIF, JSON) "
+                "and the history (SQLite), which also keeps the key test results.",
+     "text_ar": "يُقرأ من الأعلى إلى الأسفل. **طرق الاستخدام** هي واجهة الويب (React: فحص جديد "
+                "والنتائج والقواعد ومختبر الذكاء الاصطناعي والسجل والدليل، بالعربية والإنجليزية، "
+                "بمظهر فاتح وداكن)، وسطر الأوامر، والواجهة الكلاسيكية Streamlit. وتتصل واجهة الويب "
+                "**بالخادم المحلي وواجهته JSON** (sca/web) الذي يستمع على 127.0.0.1 فقط، ويفحص "
+                "الرمز وترويستي Host و Origin في كل طلب، ويشغّل الفحص واختبار المفاتيح والتعلّم "
+                "وتدقيق الذكاء الاصطناعي مهاماً في الخلفية. والصف الأوسط هو التحليل: **التعرّف على "
+                "التقنيات** (Android و Kotlin و Flutter و APK/AAB و Next.js و Express و Laravel و "
+                "Django ...)، و**مسار الفحص** الذي يشغّل القواعد ومحرك الأسرار (صيغ المفاتيح "
+                "المعروفة والقواعد والعشوائية) وتتبّع المدخلات ومحرك بايثون وفحوص التطبيقات، "
+                "و**المفاتيح والواجهات**: جرد كل مفتاح وعنوان، واختبار كل مفتاح بطلب قراءة فقط "
+                "عندما تطلب، وخطورة من 0 إلى 10 مع أنواع الضرر، محفوظة مع الفحص. وتحته **الذكاء "
+                "الاصطناعي** الاختياري: يراجع النتائج ويجري الفحص العميق ويدقق الفحص بأدوات المحلّل "
+                "ويكتب قواعد يجب أن تجتاز كل الفحوص، و**مراجعاتك** (ثغرة حقيقية / إنذار كاذب) "
+                "تُتذكّر في الفحوص القادمة وتحدد ثقة كل قاعدة، والقواعد الجديدة تنتظر موافقتك. "
+                "وينتهي كل شيء في **النتائج**: التقدير والدرجة، و OWASP Top 10 و Mobile Top 10 و "
+                "MASVS، والتقارير (HTML و PDF و SARIF و JSON)، والسجل (SQLite) الذي يحفظ أيضاً "
+                "نتائج اختبار المفاتيح."},
     {"name": "usage",
      "title_en": "2. How to use it, step by step",
      "title_ar": "2. خطوات الاستخدام",
-     "text_en": "The practical path of a user: install, run, optionally connect the AI "
-                "(through an API key or a local Ollama model), choose the folder, scan, "
-                "read and review the findings, let the tool learn, download the report. "
-                "The dashed arrow at the end is the point of the whole design: the next "
-                "scan is better than the previous one, because the approved rules are "
+     "text_en": "The path of a user in eight steps. **1. Start**: python -m sca ui (or run.bat "
+                "/ run.sh) opens the browser. **2. Choose** a project folder, an APK or AAB, a "
+                "ZIP, or drop the files on the page; the stack is recognised at once. **3. "
+                "Analyze**: one button, the settings are optional; the progress is shown step "
+                "by step and your code is never run. **4. Read the findings**, the highest "
+                "risk first, with the code, why it matters and the fix, and mark each one "
+                "*Real weakness* or *False alarm*. **5. Test the keys**: one button, after "
+                "your consent; does each key work, how dangerous is it, what damage can it "
+                "do, kept with the scan. **6. Ask the AI auditor**: it reads the report and "
+                "the code, checks findings and proposes rules. **7. Approve the new rules** "
+                "on the Rules page or in AI Lab → Learning. **8. Share the report**: HTML, "
+                "PDF, SARIF for GitHub, JSON. Steps 5 to 7 are optional, and 6 and 7 need an "
+                "AI provider (AI Lab → AI provider, an API key or a local Ollama model). The "
+                "next scan is better than the previous one, because the approved rules are "
                 "active and your reviews are remembered.",
-     "text_ar": "المسار العملي للمستخدم: التنصيب ثم التشغيل ثم ربط الذكاء الاصطناعي "
-                "اختيارياً (بمفتاح API أو بنموذج Ollama محلي) ثم اختيار المجلد ثم الفحص ثم "
-                "قراءة النتائج ومراجعتها ثم التعلّم ثم تنزيل التقرير. السهم المنقّط في "
-                "النهاية هو غاية التصميم كله: الفحص التالي أفضل من السابق، لأن القواعد "
-                "المصادَق عليها فعّالة ومراجعاتك محفوظة."},
+     "text_ar": "مسار المستخدم في ثماني خطوات. **1. التشغيل**: الأمر python -m sca ui (أو run.bat "
+                "أو run.sh) يفتح المتصفح. **2. اختر** مجلد مشروع أو ملف APK أو AAB أو ZIP، أو أفلت "
+                "الملفات على الصفحة؛ ويُعرف نوع المشروع مباشرة. **3. حلّل**: زر واحد، والإعدادات "
+                "اختيارية؛ يظهر التقدّم خطوة بخطوة، ولا يُنفَّذ كودك أبداً. **4. اقرأ النتائج**، "
+                "الأخطر أولاً، مع الكود وسبب الخطورة والإصلاح، وعلّم كل نتيجة *ثغرة حقيقية* أو "
+                "*إنذار كاذب*. **5. اختبر المفاتيح**: زر واحد بعد موافقتك؛ هل يعمل كل مفتاح، وما "
+                "خطورته، وما الضرر الذي يسببه، ويُحفظ ذلك مع الفحص. **6. اسأل المدقّق الذكي**: "
+                "يقرأ التقرير والكود ويتحقق من النتائج ويقترح قواعد. **7. وافق على القواعد "
+                "الجديدة** في صفحة القواعد أو في مختبر الذكاء الاصطناعي ← التعلّم. **8. شارك "
+                "التقرير**: HTML و PDF و SARIF لـ GitHub و JSON. الخطوات من 5 إلى 7 اختيارية، "
+                "والخطوتان 6 و 7 تحتاجان مزوّد ذكاء اصطناعي (مختبر الذكاء الاصطناعي ← مزوّد الذكاء "
+                "الاصطناعي، بمفتاح API أو بنموذج Ollama محلي). والفحص التالي أفضل من السابق، لأن "
+                "القواعد المصادَق عليها فعّالة ومراجعاتك محفوظة."},
     {"name": "pipeline",
-     "title_en": "3. Every stage, with its tools and techniques",
-     "title_ar": "3. كل مرحلة مع أدواتها وتقنياتها",
-     "text_en": "The detailed version of diagram 1. Each box names the stage, the source "
-                "file that implements it, and the technique or library it uses: os.walk to "
-                "collect files, YAML rules and regular expressions, Python's ast module for "
-                "taint analysis, Shannon entropy for secrets, noisy-OR to combine "
-                "confidence, TF-IDF with logistic regression for the classifier, the "
-                "provider APIs for the language model, an exponential formula for the "
-                "score, and SQLite for storage. Use it to answer 'how exactly is this step "
-                "done?'.",
-     "text_ar": "النسخة التفصيلية من المخطط 1. كل مربع يذكر المرحلة والملف البرمجي الذي "
-                "ينفّذها والتقنية أو المكتبة المستخدمة: os.walk لجمع الملفات، قواعد YAML "
-                "والتعابير النمطية، مكتبة ast في بايثون لتتبّع التلوّث، إنتروبيا شانون "
-                "للأسرار، قاعدة Noisy-OR لدمج الثقة، TF-IDF مع الانحدار اللوجستي للمصنّف، "
-                "واجهات المزوّدين للنموذج اللغوي، صيغة أسّية للدرجة، و SQLite للتخزين. "
-                "استخدمه للإجابة عن سؤال: كيف تُنفَّذ هذه الخطوة بالضبط؟"},
+     "title_en": "3. Every stage of a scan",
+     "title_ar": "3. كل مراحل الفحص",
+     "text_en": "The stages of one scan, in order. **0. Recognise** the stack from manifests "
+                "and file names (package.json, composer.json, build.gradle, pubspec.yaml, "
+                "requirements.txt ...). **1. Collect** the files of the code languages and "
+                "file types the tool reads (os.walk and an extension map); an APK or AAB is "
+                "decoded instead into virtual files: DEX strings, resources and the strings "
+                "of the compiled Dart code. **2. Detect**, side by side: the secrets engine "
+                "(known formats, secret rules, Shannon entropy), the pattern rules (YAML and "
+                "regular expressions) and the Python taint analysis (the ast module); the "
+                "structural app checks (manifest, network security config, Gradle, signing, "
+                "Info.plist, pubspec); and the optional tools Bandit, Opengrep/Semgrep and "
+                "Gitleaks. **3. Refine**: input tracing for Express, Next.js, Laravel, Android "
+                "intents and Ktor, and the confidence of each rule from your reviews. **4. "
+                "Merge** into one finding per weakness (noisy-OR) with its CWE, OWASP category "
+                "and MASVS group; **5. ML**: a classifier (TF-IDF and logistic regression) "
+                "gives a second opinion on each finding; **6. AI**: the optional review and "
+                "deep scan. **7. Assess**: confirmed or probable, a risk from 0 to 10 per "
+                "finding, a project score and a grade A-F; **8. Keys**: the inventory of keys "
+                "and addresses, the danger of each key, and the live test when you ask for "
+                "it. Use it to answer 'what happens, and in which order?'.",
+     "text_ar": "مراحل الفحص الواحد بالترتيب. **0. التعرّف** على التقنيات من ملفات التعريف وأسماء "
+                "الملفات (package.json و composer.json و build.gradle و pubspec.yaml و "
+                "requirements.txt ...). **1. الجمع**: ملفات لغات الكود وأنواع الملفات التي تقرؤها "
+                "الأداة (os.walk وجدول الامتدادات)؛ أما حزمة APK أو AAB فتُفكّ إلى ملفات افتراضية: "
+                "نصوص DEX والموارد ونصوص كود Dart المترجم. **2. الاكتشاف** جنباً إلى جنب: محرك "
+                "الأسرار (الصيغ المعروفة وقواعد الأسرار وإنتروبيا شانون)، وقواعد الأنماط (YAML "
+                "والتعابير النمطية)، وتتبّع التلوّث في بايثون (مكتبة ast)؛ وفحوص التطبيقات البنيوية "
+                "(manifest وإعدادات أمان الشبكة و Gradle والتوقيع و Info.plist و pubspec)؛ والأدوات "
+                "الاختيارية Bandit و Opengrep/Semgrep و Gitleaks. **3. التنقيح**: تتبّع المدخلات "
+                "في Express و Next.js و Laravel و Intents في Android و Ktor، وثقة كل قاعدة من "
+                "مراجعاتك. **4. الدمج** في نتيجة واحدة لكل ثغرة (Noisy-OR) مع CWE وفئة OWASP "
+                "ومجموعة MASVS؛ **5. التعلّم الآلي**: مصنّف (TF-IDF والانحدار اللوجستي) يعطي رأياً "
+                "ثانياً لكل نتيجة؛ **6. الذكاء الاصطناعي**: المراجعة والفحص العميق الاختياريان. "
+                "**7. التقييم**: مؤكَّدة أو محتملة، وخطورة من 0 إلى 10 لكل نتيجة، ودرجة للمشروع "
+                "وتقدير من A إلى F؛ **8. المفاتيح**: جرد المفاتيح والعناوين، وخطورة كل مفتاح، "
+                "والاختبار الحي عندما تطلبه. استخدمه للإجابة عن سؤال: ماذا يحدث، وبأي ترتيب؟"},
     {"name": "taint",
      "title_en": "4. Taint analysis: following user input",
      "title_ar": "4. تتبّع التلوّث: ملاحقة مدخلات المستخدم",
-     "text_en": "A value that comes from the user (a **source**, such as a request "
-                "parameter) is marked as tainted. The mark **propagates** through "
-                "assignments, string building and function calls. A **sanitizer** (a "
-                "parameterized query, an escaping function, a type conversion) removes it. "
-                "If a tainted value reaches a **sink** (an SQL query, a shell command, a "
-                "file path), that is a vulnerability with evidence, not a guess. The "
-                "diagram shows the three passes of the Python engine: inside a function, "
-                "function summaries, and call sites.",
-     "text_ar": "القيمة القادمة من المستخدم (**مصدر** مثل متغيّر الطلب) تُعلَّم بأنها "
-                "ملوّثة. العلامة **تنتشر** عبر الإسناد وبناء النصوص واستدعاء الدوال. "
-                "**المعقِّم** (استعلام مُعدّ مسبقاً أو دالة ترميز أو تحويل نوع) يزيلها. إن "
-                "وصلت قيمة ملوّثة إلى **مصبّ** (استعلام SQL أو أمر نظام أو مسار ملف) فهذه "
-                "ثغرة بدليل وليست تخميناً. المخطط يبيّن المرات الثلاث لمحرك بايثون: داخل "
-                "الدالة، ثم ملخصات الدوال، ثم مواضع الاستدعاء."},
+     "text_en": "A value that comes from outside (a **source**: req.query and req.body in "
+                "Express, searchParams and context.query in Next.js, $request->input() and "
+                "$_GET in Laravel and PHP, getStringExtra, intent.data and call.parameters in "
+                "Android and Ktor) is marked as tainted. The mark **propagates** through "
+                "assignments, string templates (\"$x\", `${x}`) and concatenation; in Python "
+                "the AST engine also follows it across functions with function summaries. A "
+                "**sanitizer** (intval, escapeshellarg, a parameterized query with ?, "
+                "toIntOrNull ...) removes it; without one the value stays tainted. If a "
+                "tainted value reaches a **sink** (an SQL query, a shell command, a file path, "
+                "a redirect, HTML output, WebView.loadUrl), the finding is traced and can be "
+                "confirmed: a vulnerability with evidence, not a guess.",
+     "text_ar": "القيمة القادمة من الخارج (**مصدر** مثل req.query و req.body في Express، و "
+                "searchParams و context.query في Next.js، و $request->input() و $_GET في Laravel "
+                "و PHP، و getStringExtra و intent.data و call.parameters في Android و Ktor) "
+                "تُعلَّم بأنها ملوّثة. العلامة **تنتشر** عبر الإسناد وقوالب النصوص (\"$x\" و "
+                "`${x}`) والدمج، وفي بايثون يتتبعها محرك AST أيضاً عبر الدوال بملخصات الدوال. "
+                "و**المعقِّم** (intval و escapeshellarg والاستعلام بالمعاملات ? و toIntOrNull ...) "
+                "يزيلها، ودونه تبقى القيمة ملوّثة. إن وصلت قيمة ملوّثة إلى **مصبّ** (استعلام SQL "
+                "أو أمر نظام أو مسار ملف أو تحويل أو مخرجات HTML أو WebView.loadUrl) فالنتيجة "
+                "متتبَّعة ويمكن تأكيدها: ثغرة بدليل وليست تخميناً."},
     {"name": "finding-status",
-     "title_en": "5. What happens to one finding",
-     "title_ar": "5. مصير النتيجة الواحدة",
-     "text_en": "This is how false alarms are kept down. A raw match first meets your "
-                "earlier verdicts and the track record of its rule, then input tracing, "
-                "merging, the classifier and the AI review. A finding becomes **confirmed** "
-                "only with independent evidence (you, the AI with high confidence, traced "
-                "input, or two engines for weaknesses that need no data flow). Otherwise it "
-                "is **probable**; in strict mode a probable finding moves to *Needs review* "
-                "and does not count in the score.",
-     "text_ar": "هكذا تُقلَّل الإنذارات الكاذبة. المطابقة الخام تمرّ أولاً على أحكامك "
-                "السابقة وسجل قاعدتها، ثم تتبّع المدخلات والدمج والمصنّف ومراجعة الذكاء "
-                "الاصطناعي. لا تصبح النتيجة **مؤكَّدة** إلا بدليل مستقل (أنت، أو الذكاء "
-                "الاصطناعي بثقة عالية، أو تتبّع المدخلات، أو اتفاق محركين للثغرات التي لا "
-                "تحتاج تدفق بيانات). وإلا فهي **محتملة**، وفي الوضع الصارم تُنقل المحتملة "
-                "إلى *تحتاج مراجعة* ولا تدخل في الدرجة."},
+     "title_en": "5. How a finding is decided",
+     "title_ar": "5. كيف تُحسم النتيجة",
+     "text_en": "This is how false alarms are kept down. A finding comes from one or more "
+                "rules and engines. It is **confirmed** only with independent evidence: user "
+                "input traced to the sink, or, for weaknesses that are the line itself (weak "
+                "cryptography, a hard-coded key), two engines or one rule with high "
+                "confidence; your review or a confident AI review also confirms it. Otherwise "
+                "it is **probable**: a pattern without proof of a path, which strict mode "
+                "moves to *Needs review* (out of the score). **Your review** then decides: "
+                "*Real weakness* keeps it and raises the confidence of its rule, *False alarm* "
+                "dismisses it in later scans too. The optional **AI review** answers true, "
+                "false or uncertain, with a reason. Finally each open finding gets a risk from "
+                "0 to 10, and the project a score from 0 to 100 and a grade A-F.",
+     "text_ar": "هكذا تُقلَّل الإنذارات الكاذبة. النتيجة تأتي من قاعدة أو محرك أو أكثر. ولا تصبح "
+                "**مؤكَّدة** إلا بدليل مستقل: مدخلات المستخدم متتبَّعة إلى المصبّ، أو، في الثغرات "
+                "التي هي صفة في السطر نفسه (تشفير ضعيف أو مفتاح مكتوب)، اتفاق محركين أو قاعدة "
+                "واحدة بثقة عالية؛ ومراجعتك أو مراجعة الذكاء الاصطناعي الواثقة تؤكدها أيضاً. وإلا "
+                "فهي **محتملة**: نمط دون إثبات مسار، وفي الوضع الصارم تُنقل إلى *تحتاج مراجعة* "
+                "ولا تدخل في الدرجة. ثم **مراجعتك** تحسم: *ثغرة حقيقية* تبقيها وترفع ثقة قاعدتها، "
+                "و*إنذار كاذب* يستبعدها في الفحوص القادمة أيضاً. و**مراجعة الذكاء الاصطناعي** "
+                "الاختيارية تجيب: حقيقية أو كاذبة أو غير مؤكدة، مع السبب. وأخيراً تأخذ كل نتيجة "
+                "مفتوحة خطورة من 0 إلى 10، ويأخذ المشروع درجة من 0 إلى 100 وتقديراً من A إلى F."},
     {"name": "learning-loop",
      "title_en": "6. The learning loop",
      "title_ar": "6. حلقة التعلّم",
-     "text_en": "How a discovery of the AI becomes a permanent rule. The model proposes a "
-                "rule as JSON; nine automatic checks test it (valid, fast, specific, matches "
-                "the evidence and its own examples, silent on safe code, not too broad, "
-                "new); a failed rule is sent back once for correction; a rule that passes "
-                "waits for your approval; an approved rule starts on probation with a "
-                "modest confidence, and your later reviews raise it or quarantine it.",
-     "text_ar": "كيف يصبح اكتشاف الذكاء الاصطناعي قاعدة دائمة. يقترح النموذج قاعدة بصيغة "
-                "JSON، وتختبرها تسعة فحوص آلية (صحيحة، سريعة، محددة، تطابق الدليل وأمثلتها، "
-                "صامتة على الكود الآمن، غير واسعة، جديدة). القاعدة الفاشلة تُعاد مرة واحدة "
-                "للتصحيح، والناجحة تنتظر مصادقتك، والمصادَق عليها تبدأ تحت التجربة بثقة "
-                "متواضعة، ثم ترفعها مراجعاتك اللاحقة أو تحجرها."},
+     "text_en": "How a discovery becomes a permanent rule. Three inputs: the **AI deep scan "
+                "or the AI auditor** finds what no rule reported, **your reviews** turn false "
+                "alarms into exclusions, and **coverage gaps** (a language with no rule for a "
+                "weakness) ask for a first rule. The model writes a **candidate rule** as JSON "
+                "(pattern, examples, CWE, evidence line). Nine **automatic checks** test it: "
+                "schema, compiles, fast (in a sandbox), specific, matches the evidence, passes "
+                "its own examples, silent on clean code, small blast radius, novelty. A rule "
+                "that fails gets the reasons back once for a correction and is then **rejected "
+                "automatically**; a rule that passes **waits for you** in AI Lab → Learning "
+                "(Approve / Reject). An **active rule** finds the weakness statically from the "
+                "next scan, with no AI needed; it starts on probation with a modest "
+                "confidence, and your later reviews raise it or quarantine it.",
+     "text_ar": "كيف يصبح الاكتشاف قاعدة دائمة. ثلاثة مداخل: **الفحص العميق أو المدقّق الذكي** "
+                "يجد ما لم تبلّغ عنه أي قاعدة، و**مراجعاتك** تجعل الإنذارات الكاذبة استثناءات، "
+                "و**ثغرات التغطية** (لغة بلا قاعدة لنوع ثغرة) تطلب قاعدة أولى. يكتب النموذج "
+                "**قاعدة مرشّحة** بصيغة JSON (النمط والأمثلة و CWE وسطر الدليل)، وتختبرها تسعة "
+                "**فحوص آلية**: البنية، والترجمة، والسرعة (في عملية معزولة)، والتحديد، ومطابقة "
+                "الدليل، والنجاح في أمثلتها، والصمت على الكود النظيف، ومدى الأثر، والجِدّة. "
+                "القاعدة الفاشلة تُعاد أسبابها إلى النموذج مرة واحدة للتصحيح ثم **تُرفض آلياً**، "
+                "والناجحة **تنتظرك** في مختبر الذكاء الاصطناعي ← التعلّم (موافقة / رفض). و**القاعدة "
+                "الفعّالة** تكتشف الثغرة ستاتيكياً من الفحص القادم دون ذكاء اصطناعي، وتبدأ تحت "
+                "التجربة بثقة متواضعة، ثم ترفعها مراجعاتك اللاحقة أو تحجرها."},
     {"name": "rules",
      "title_en": "7. Where rules come from and how you control them",
      "title_ar": "7. مصادر القواعد وكيف تتحكم بها",
-     "text_en": "Four origins feed one rule set: **built-in** rules written with the tool, "
-                "**imported** rules converted from DevSkim and Gitleaks (each one checked "
-                "and measured on real code before it was allowed in), **learned** rules "
-                "approved in the Learning tab, and **your own** rules. Your changes to a "
-                "shipped rule are kept in a separate small file, so they survive an update "
-                "and can be undone. From the Rules tab or the command line you can browse, "
-                "edit, switch off, test and export any rule.",
-     "text_ar": "أربعة مصادر تصبّ في مجموعة قواعد واحدة: قواعد **مدمجة** كُتبت مع الأداة، "
-                "وقواعد **مستوردة** حُوِّلت من DevSkim و Gitleaks (كل واحدة فُحصت وقيست على "
-                "كود حقيقي قبل قبولها)، وقواعد **متعلَّمة** صودق عليها في تبويب التعلّم، "
-                "و**قواعدك الخاصة**. تعديلاتك على قاعدة مرفقة مع الأداة تُحفظ في ملف صغير "
-                "منفصل، فتبقى بعد التحديث ويمكن التراجع عنها. من تبويب القواعد أو من سطر "
-                "الأوامر تستطيع تصفّح أي قاعدة وتعديلها وتعطيلها واختبارها وتصديرها."},
+     "text_en": "Three groups feed one rule set: **built-in** rules written with the tool "
+                "(web, Android, Kotlin, Flutter, Laravel, Express, Next.js and the keys of AI "
+                "providers), **imported** rules converted from Gitleaks, DevSkim, Betterleaks "
+                "and CodeQL (with their licences and sources recorded), and **learned and "
+                "your own** rules (AI rules you approved, and rules from the guided editor). "
+                "Every rule is **vetted**: its vulnerable examples must match and its safe "
+                "ones must not, slow patterns are refused, and the DevSkim and Gitleaks "
+                "imports were also measured for false alarms on real projects. On the "
+                "**Rules** page you switch rules on and off, edit them (a change to a shipped "
+                "rule is kept in a separate small file, survives an update and can be "
+                "undone) and write new ones, with the coloured pattern and its explanation, "
+                "live tests and the regex help; the command line does the same. The **engines "
+                "read them**: pattern rules for the languages they name, secret rules on "
+                "every file.",
+     "text_ar": "ثلاث مجموعات تصبّ في مجموعة قواعد واحدة: قواعد **مدمجة** كُتبت مع الأداة (الويب "
+                "و Android و Kotlin و Flutter و Laravel و Express و Next.js ومفاتيح مزوّدي الذكاء "
+                "الاصطناعي)، وقواعد **مستوردة** حُوِّلت من Gitleaks و DevSkim و Betterleaks و CodeQL "
+                "(مع تسجيل تراخيصها ومصادرها)، وقواعد **متعلَّمة ومن كتابتك** (قواعد الذكاء "
+                "الاصطناعي التي وافقت عليها، وقواعد المحرّر الموجَّه). كل قاعدة **تُدقَّق**: أمثلتها "
+                "المصابة يجب أن تطابق والآمنة ألّا تطابق، والأنماط البطيئة تُرفض، وقيس استيراد "
+                "DevSkim و Gitleaks أيضاً على مشاريع حقيقية لعدّ الإنذارات الكاذبة. وفي صفحة "
+                "**القواعد** تفعّل القواعد وتعطّلها، وتعدّلها (تعديل القاعدة المرفقة يُحفظ في ملف صغير "
+                "منفصل، فيبقى بعد التحديث ويمكن التراجع عنه)، وتكتب قواعد جديدة، مع النمط الملوَّن "
+                "وشرحه والاختبار الحي ومساعدة التعابير النمطية؛ وسطر الأوامر يفعل الشيء نفسه. "
+                "و**المحركات تقرؤها**: قواعد الأنماط للغات التي تذكرها، وقواعد الأسرار لكل ملف."},
+    {"name": "keys",
+     "title_en": "8. Keys: from a string in the app to a kept danger score",
+     "title_ar": "8. المفاتيح: من نص في التطبيق إلى درجة خطورة محفوظة",
+     "text_en": "What happens to a key. It is **found** by the secrets engine and the key "
+                "rules (among them the keys of AI providers such as Groq, OpenRouter, xAI, "
+                "DeepSeek or Mistral) in source code, .env files, Android resources, DEX "
+                "strings and the strings of compiled Dart code, and the key list shows it "
+                "masked. It is **identified**: the provider comes from the format of the value "
+                "(gsk_, sk-or-v1-, AIza ...) or, for keys without a prefix, from the name next "
+                "to it. With your consent, **Test all keys** sends each key one read-only "
+                "request to its provider's own HTTPS address (a model list, the account, the "
+                "balance or the token status), follows no redirect and removes the key from "
+                "everything it keeps: the key works, works with restrictions, or is rejected. A key that no "
+                "request can test (a password, a private key, a webhook that would post a "
+                "message) is **assessed** from what it is and where it is. Every key then "
+                "gets a **danger** from 0 to 10, a level (critical, high, medium, low, info) "
+                "and its kinds of **damage** (costs, data, changes, account, messages, money, "
+                "code, infrastructure, identity, privacy, quota), from the severity, what the "
+                "provider allows, where the key is (inside an app package anyone can extract, "
+                "in source code, only in test code) and the test result. The results are "
+                "**kept with the scan**: in the history, on the APIs & keys page and in the "
+                "HTML, PDF and JSON reports.",
+     "text_ar": "ماذا يحدث للمفتاح. **يُكتشف** بمحرك الأسرار وقواعد المفاتيح (ومنها مفاتيح مزوّدي "
+                "الذكاء الاصطناعي مثل Groq و OpenRouter و xAI و DeepSeek و Mistral) في الكود المصدري "
+                "وملفات .env وموارد Android ونصوص DEX ونصوص كود Dart المترجم، وتعرضه قائمة المفاتيح "
+                "مخفيّاً جزئياً. ثم **يُعرَّف**: المزوّد يُعرف من صيغة القيمة (gsk_ و sk-or-v1- و "
+                "AIza ...) أو، للمفاتيح التي بلا بادئة، من الاسم المجاور لها. وبموافقتك يرسل زر "
+                "**اختبر كل المفاتيح** كل مفتاح في طلب قراءة واحد إلى عنوان HTTPS الرسمي لمزوّده (قائمة "
+                "النماذج أو الحساب أو الرصيد أو حالة الرمز)، دون اتباع أي تحويل، ويُحذف المفتاح من كل ما "
+                "يُحفظ من الاختبار: فإما يعمل، أو يعمل بقيود، أو يُرفض. والمفتاح الذي لا يمكن اختباره بطلب "
+                "(كلمة مرور أو مفتاح خاص أو webhook يرسل رسالة لو استُدعي) **يُقيَّم** بحسب نوعه "
+                "ومكانه. ثم يأخذ كل مفتاح **خطورة** من 0 إلى 10، ومستوى (حرجة أو عالية أو متوسطة أو "
+                "منخفضة أو معلومة)، وأنواع **الضرر** (التكاليف والبيانات والتغيير والحساب والرسائل "
+                "والمال والكود والبنية التحتية والهوية والخصوصية والحصة)، من الشدة وما يتيحه المزوّد "
+                "وموضع المفتاح (داخل حزمة تطبيق يستطيع أي أحد استخراجه منها، أو في الكود المصدري، أو "
+                "في كود الاختبار فقط) ونتيجة الاختبار. وتُحفظ النتائج **مع الفحص**: في السجل وفي "
+                "صفحة الواجهات والمفاتيح وفي تقارير HTML و PDF و JSON."},
 ]
 
 REFERENCES: List[Tuple[str, str, str, str]] = [
@@ -561,7 +743,10 @@ REFERENCES: List[Tuple[str, str, str, str]] = [
     ("scikit-learn", "https://scikit-learn.org/",
      "TF-IDF and logistic regression of the classifier.",
      "TF-IDF والانحدار اللوجستي للمصنّف."),
-    ("Streamlit", "https://streamlit.io/", "The dashboard framework.", "إطار عمل الداشبورد."),
+    ("React", "https://react.dev/", "The library of the web interface (web/).",
+     "مكتبة واجهة الويب (web/)."),
+    ("Streamlit", "https://streamlit.io/", "The framework of the classic dashboard (--classic).",
+     "إطار عمل الواجهة الكلاسيكية (‎--classic)."),
     ("Ollama", "https://ollama.com", "Runs language models on this computer.",
      "يشغّل النماذج اللغوية على هذا الحاسوب."),
     ("OpenAI API reference", "https://platform.openai.com/docs/api-reference/chat",
@@ -570,8 +755,11 @@ REFERENCES: List[Tuple[str, str, str, str]] = [
     ("Anthropic API", "https://platform.claude.com/docs/en/api/messages",
      "The Messages API used by the Anthropic client.",
      "واجهة Messages التي يستخدمها عميل Anthropic."),
-    ("Mermaid", "https://mermaid.js.org/", "The diagrams are written in Mermaid.",
-     "المخططات مكتوبة بلغة Mermaid."),
+    ("SVG (W3C)", "https://www.w3.org/TR/SVG11/",
+     "The diagrams are plain SVG drawn by tools/build_diagrams.py (PNG rendered with a local "
+     "Chrome or Edge).",
+     "المخططات ملفات SVG عادية يرسمها tools/build_diagrams.py (وتُحوَّل إلى PNG بمتصفح Chrome "
+     "أو Edge محلي)."),
     ("Livshits and Lam, Finding Security Vulnerabilities in Java Applications with Static "
      "Analysis (USENIX Security 2005)",
      "https://www.usenix.org/conference/14th-usenix-security-symposium/finding-security-vulnerabilities-java-applications-static",
@@ -652,10 +840,31 @@ LIMITS: List[Tuple[str, str]] = [
      "known vulnerability of a package is reported with low confidence there.",
      "نسخة الإصدار لا تحفظ عادةً إصدارات حزم Dart، لذلك يُبلَّغ عن الثغرة المعروفة في حزمة "
      "بثقة منخفضة في هذه الحالة."),
+    ("The platform analyses Android (APK, AAB, split APKs, Java, Kotlin, Flutter/Dart) and "
+     "the web stacks Node.js/JavaScript/TypeScript, Python and PHP. Files of other languages "
+     "(C/C++, C#, Go, Ruby, Rust, Swift ...) are not read; shell scripts and SQL files are "
+     "read for secrets only. The recognised stack comes from manifests and file names: it "
+     "shows that a framework is present, not which code uses it.",
+     "تحلّل المنصة Android (حزم APK و AAB والحزم المجزّأة و Java و Kotlin و Flutter/Dart) "
+     "وتقنيات الويب Node.js/JavaScript/TypeScript و Python و PHP. ملفات اللغات الأخرى (C/C++ "
+     "و C# و Go و Ruby و Rust و Swift ...) لا تُقرأ، وملفات shell و SQL تُقرأ للأسرار فقط. "
+     "ونوع المشروع يُعرف من ملفات الإعداد وأسماء الملفات: يدل على وجود إطار العمل، لا على "
+     "الكود الذي يستخدمه."),
+    ("The API and key inventory only reads addresses. A key is tested only when you press "
+     "Test all keys and confirm the consent dialog; a denied request does not prove that a "
+     "key or a database is safe. The danger of a key is an estimate of this tool from the "
+     "provider, the place of the key and the test result, not a measured loss.",
+     "جرد الواجهات والمفاتيح يقرأ العناوين فقط. ولا يُختبر مفتاح إلا إذا ضغطت اختبر كل المفاتيح "
+     "ووافقت في نافذة الموافقة، والطلب المرفوض لا يثبت أن المفتاح أو قاعدة البيانات آمنة. "
+     "وخطورة المفتاح تقدير من هذه الأداة بحسب المزوّد وموضع المفتاح ونتيجة الاختبار، وليست "
+     "خسارة مقاسة."),
 ]
 
 CLI: List[Tuple[str, str, str]] = [
-    ("python -m sca ui", "Start this dashboard.", "تشغيل هذه الواجهة."),
+    ("python -m sca ui", "Start the web interface (http://127.0.0.1:8765).",
+     "تشغيل واجهة الويب (http://127.0.0.1:8765)."),
+    ("python -m sca ui --classic", "Start the classic Streamlit dashboard (port 8501).",
+     "تشغيل الواجهة الكلاسيكية Streamlit (المنفذ 8501)."),
     ("python -m sca scan PATH", "Scan a folder with the static engines.",
      "فحص مجلد بالمحركات الستاتيكية."),
     ("python -m sca scan PATH --llm --deep --strict", "Add AI review, deep scan, strict mode.",
@@ -695,7 +904,7 @@ CLI: List[Tuple[str, str, str]] = [
     ("python -m sca rules show ID", "One rule in full.", "عرض قاعدة كاملة."),
     ("python -m sca rules disable ID", "Switch a rule off (enable = on again).",
      "تعطيل قاعدة (enable لإعادتها)."),
-    ("python -m sca rules disable --origin imported --lang swift",
+    ("python -m sca rules disable --origin imported --lang html",
      "Switch off every rule that matches the filters.", "تعطيل كل القواعد المطابقة للفلاتر."),
     ("python -m sca rules edit ID --set severity=low --set confidence=0.4",
      "Change fields of a rule.", "تعديل حقول قاعدة."),
@@ -735,7 +944,7 @@ a literal source match has been verified.
 |---|---|
 | `id` | Unique name, for example `MY-SQLI-001`. |
 | `title` | Short description shown in the findings list. |
-| `languages` | The languages the rule applies to, or `any`. TypeScript uses the JavaScript rules, C++ the C rules, Kotlin/Scala/Groovy the Java rules. |
+| `languages` | The languages the rule applies to, or `any`. TypeScript also uses the JavaScript rules, Kotlin the Java rules. |
 | `files` | Optional file name patterns (`*.gradle`, `**/web/index.html`): the rule then reads only the files of its languages whose path or name matches one of them. Upper and lower case are the same; a leading `**/` also matches the top folder. |
 | `cwe` | The weakness, as a CWE number (`CWE-89` = SQL injection). It decides the explanation, the fix text and the OWASP category. |
 | `severity` | `critical`, `high`, `medium`, `low` or `info`. |
@@ -761,7 +970,8 @@ a literal source match has been verified.
 4. Avoid `.*` at both ends and nested repetition such as `(a+)+`: they make a rule slow and
    broad. The tool refuses an expression that does not finish on its stress lines.
 5. Add both kinds of examples. They are your regression test.
-6. Use **Try an expression** to see what the rule marks in real code before saving.
+6. Use **Run it on the open scan** (or **Try it on any code**) in the rule editor to see
+   what the rule marks in real code before saving.
 
 #### What happens when you save
 
@@ -774,18 +984,18 @@ code, or repeats another rule.
 
 Built-in and imported rules are never rewritten. Your change (a new severity, a stricter
 pattern, or simply switching the rule off) is stored in `learned/edits.yaml`. It survives
-an update of the tool, and **Restore original** removes it.
+an update of the tool, and **Undo my changes** removes it.
 
 #### Where the rules are stored
 
 | Origin | File | Changed by |
 |---|---|---|
-| built-in | `sca/rules/*.yaml` | the project (edit through the Rules tab) |
+| built-in | `sca/rules/*.yaml` | the project (edit through the Rules page) |
 | imported | `sca/rules/imported/*.yaml` | `tools/import_rules.py` |
-| learned | `learned/rules.yaml` | the Learning tab, after your approval |
-| your own | `learned/custom.yaml` | the Rules tab, `python -m sca rules new` |
-| your edits | `learned/edits.yaml` | the Rules tab, `python -m sca rules edit` |
-| exclusions | `learned/overrides.yaml` | approved exclusions from the Learning tab |
+| learned | `learned/rules.yaml` | AI Lab → Learning, after your approval |
+| your own | `learned/custom.yaml` | the Rules page, `python -m sca rules new` |
+| your edits | `learned/edits.yaml` | the Rules page, `python -m sca rules edit` |
+| exclusions | `learned/overrides.yaml` | approved exclusions from AI Lab → Learning |
 """
 
 RULE_GUIDE_AR = """
@@ -804,7 +1014,7 @@ RULE_GUIDE_AR = """
 |---|---|
 | `id` | اسم فريد، مثل `MY-SQLI-001`. |
 | `title` | وصف قصير يظهر في قائمة النتائج. |
-| `languages` | اللغات التي تنطبق عليها القاعدة، أو `any` للجميع. TypeScript تستخدم قواعد JavaScript، و C++ قواعد C، و Kotlin و Scala و Groovy قواعد Java. |
+| `languages` | اللغات التي تنطبق عليها القاعدة، أو `any` للجميع. TypeScript تستخدم أيضاً قواعد JavaScript، و Kotlin قواعد Java. |
 | `files` | أنماط اختيارية لأسماء الملفات (`*.gradle` و `**/web/index.html`): عندها لا تقرأ القاعدة من ملفات لغاتها إلا ما يطابق مساره أو اسمه أحد هذه الأنماط. لا فرق بين الأحرف الكبيرة والصغيرة، و `**/` في البداية يطابق المجلد الأعلى أيضاً. |
 | `cwe` | نوع الثغرة برقم CWE (مثل `CWE-89` لحقن SQL). منه يؤخذ الشرح ونص الإصلاح وفئة OWASP. |
 | `severity` | الخطورة: `critical` أو `high` أو `medium` أو `low` أو `info`. |
@@ -827,7 +1037,8 @@ RULE_GUIDE_AR = """
 4. تجنّب `.*` في الطرفين والتكرار المتداخل مثل `(a+)+` لأنهما يجعلان القاعدة بطيئة
    وواسعة. الأداة ترفض التعبير الذي لا ينتهي على أسطر الإجهاد.
 5. أضف النوعين من الأمثلة، فهي اختبارك عند أي تعديل لاحق.
-6. استخدم **تجربة تعبير** لترى ما تعلّمه القاعدة في كود حقيقي قبل الحفظ.
+6. استخدم **شغّلها على الفحص المفتوح** (أو **جرّبها على أي كود**) في محرّر القواعد لترى ما
+   تعلّمه القاعدة في كود حقيقي قبل الحفظ.
 
 #### ماذا يحدث عند الحفظ؟
 
@@ -839,18 +1050,18 @@ RULE_GUIDE_AR = """
 
 القواعد المدمجة والمستوردة لا يُعاد كتابة ملفاتها. تعديلك (خطورة جديدة، أو نمط أدق، أو
 مجرد تعطيل القاعدة) يُحفظ في `learned/edits.yaml`، فيبقى بعد تحديث الأداة، وزر
-**استرجاع الأصل** يزيله.
+**ألغِ تعديلاتي** يزيله.
 
 #### أين تُحفظ القواعد؟
 
 | المصدر | الملف | من يغيّره |
 |---|---|---|
-| مدمجة | `sca/rules/*.yaml` | المشروع (عدّلها من تبويب القواعد) |
+| مدمجة | `sca/rules/*.yaml` | المشروع (عدّلها من صفحة القواعد) |
 | مستوردة | `sca/rules/imported/*.yaml` | السكربت `tools/import_rules.py` |
-| متعلَّمة | `learned/rules.yaml` | تبويب التعلّم بعد مصادقتك |
-| قواعدك | `learned/custom.yaml` | تبويب القواعد أو `python -m sca rules new` |
-| تعديلاتك | `learned/edits.yaml` | تبويب القواعد أو `python -m sca rules edit` |
-| الاستثناءات | `learned/overrides.yaml` | الاستثناءات المصادَق عليها في تبويب التعلّم |
+| متعلَّمة | `learned/rules.yaml` | مختبر الذكاء الاصطناعي ← التعلّم بعد مصادقتك |
+| قواعدك | `learned/custom.yaml` | صفحة القواعد أو `python -m sca rules new` |
+| تعديلاتك | `learned/edits.yaml` | صفحة القواعد أو `python -m sca rules edit` |
+| الاستثناءات | `learned/overrides.yaml` | الاستثناءات المصادَق عليها في مختبر الذكاء الاصطناعي ← التعلّم |
 """
 
 FLUTTER_GUIDE_EN = """
@@ -876,26 +1087,32 @@ Each decoded part becomes a file of the scan (`AndroidManifest.xml`, `res/xml/..
 
 #### How to scan an app
 
-1. In **Scan input**, select a local file or folder, paste its path, or upload the files.
-   For a split Android app, select its folder or upload the base and its parts together.
-2. Keep **Flutter / Android checks** on. **Decompile and verify app files** also runs jadx
-   and apksigner when they are installed.
-3. The Dashboard tab shows the app panel: package, version, build mode, SDK levels,
-   permissions, components, deep links, packages and the signing certificate.
+1. On **New scan**, type the path of a local file or folder, choose an **App file…**,
+   press **Upload**, or drop the file on the page. For a split Android app, select its
+   folder or upload (or drop) the base and its parts together. The recognised stack
+   (Android, Kotlin, Flutter, an app package) is shown before the scan.
+2. In **Scan settings**, keep **Flutter / Android checks** on. **Decompile and verify app
+   files** also runs jadx and apksigner when they are installed.
+3. The **App** tab of the result shows the app facts: package, version, build mode, SDK
+   levels, permissions, components, deep links, packages and the signing certificate.
    The findings of a mobile app carry an OWASP Mobile Top 10 (2024) risk and a MASVS group.
-4. The **APIs and keys** panel below it lists every server address, API call, API path,
-   key and service identifier, each with the file and line of every place it occurs.
+4. The **APIs & keys** tab lists every server address, API call, API path, key and service
+   identifier, each with the file and line of every place it occurs. Each key also shows
+   the rules that detected it, its danger (0-10) and its live test.
+
+In the classic dashboard the same steps start in **Scan input**; the app panel and the
+**APIs and keys** panel are on its Dashboard tab.
 
 #### APIs and keys
 
-The panel starts with the **alerts**, the most serious first: keys and tokens inside the
+The tab (the panel in the classic dashboard) starts with the **alerts**, the most serious first: keys and tokens inside the
 app, unencrypted `http://` addresses, test servers and tunnels (staging, ngrok), private
 IP addresses, keys in the query of an address, webhook addresses and bot tokens, a bundled
 `.env` file, and reminders to check the access rules of Firebase, Supabase or S3. Its tabs:
 
 | Tab | What it lists |
 |---|---|
-| Keys | type, service, complete observed value, severity, and source locations |
+| Keys | key (masked), service and its category, the rules that detected it, where it is, danger (score out of 10, level, damage) and live test; a row opens to show what an attacker can do, every kind of damage, why this danger, what to do and the result of the test |
 | Server addresses, Hosts | every URL and server, its service (Firebase, Supabase, AWS, Stripe ... or the app's own) and alerts |
 | API calls | HTTP, WebSocket and GraphQL calls with method and target (source code and debug builds) |
 | API paths | paths such as `/api/v1/login` that compiled code keeps as texts |
@@ -904,8 +1121,19 @@ IP addresses, keys in the query of an address, webhook addresses and bot tokens,
 
 A release build keeps no code text, but it keeps every text of the code in `libapp.so`:
 addresses and keys stay readable even with `--obfuscate`. Nothing is contacted: the
-addresses are only read. The same list is in the reports and in
-`python -m sca flutter apis <app or folder>`.
+addresses are only read. Only the opt-in **Test all keys** button of the web interface
+sends the keys of a scan to their services, after a consent dialog; it is off in hosted
+mode. A key of a known provider (OpenAI, Anthropic, Groq, OpenRouter, Gemini and other AI
+providers, Google, GitHub, GitLab, Slack, Stripe, SendGrid, Telegram, AWS ...) gets one
+read-only request to the provider's own address; a key no request can test (a password,
+a private key, a webhook) is assessed from what and where it is. Every key gets a danger
+from 0 to 10 and its kinds of damage. The same button checks every Firebase resource found
+(Realtime Database, Storage, Firestore) with an anonymous read-only request: the table
+**Backend access without signing in (Firebase)** shows *None (open)* and a critical danger
+when it answers without authentication, *Required* (protected) when it refuses. Every check
+only reads; nothing is changed or deleted. The results are kept with the scan and in the
+reports. The same list is in the reports and in `python -m sca flutter apis <app or
+folder>`.
 """
 
 FLUTTER_GUIDE_AR = """
@@ -931,26 +1159,32 @@ FLUTTER_GUIDE_AR = """
 
 #### كيف تفحص تطبيقاً؟
 
-1. من **مصدر الفحص** اختر ملفاً أو مجلداً أو الصق المسار أو ارفع الملفات.
-   للتطبيق المجزّأ، اختر المجلد الذي يجمعه أو ارفع الملف الأساسي وأجزاءه معاً.
-2. أبقِ **فحوص Flutter و Android** مفعّلة. والخيار **فك ترجمة ملفات التطبيق والتحقق منها**
-   يشغّل أيضاً jadx و apksigner إن كانا منصَّبين.
-3. يعرض تبويب اللوحة قسم التطبيق: الحزمة والإصدار ونوع البناء ومستويات SDK والصلاحيات
-   والمكوّنات والروابط العميقة والحزم وشهادة التوقيع. وتحمل نتائج تطبيق الجوال
+1. في صفحة **فحص جديد** اكتب مسار ملف أو مجلد، أو اختر **ملف تطبيق…**، أو اضغط **رفع**،
+   أو اسحب الملف وأفلته على الصفحة. للتطبيق المجزّأ، اختر المجلد الذي يجمعه أو ارفع (أو اسحب)
+   الملف الأساسي وأجزاءه معاً. ويظهر نوع المشروع (Android أو Kotlin أو Flutter أو حزمة تطبيق)
+   قبل الفحص.
+2. في **إعدادات الفحص** أبقِ **فحوص Flutter و Android** مفعّلة. والخيار **فك ترجمة ملفات
+   التطبيق والتحقق منها** يشغّل أيضاً jadx و apksigner إن كانا منصَّبين.
+3. يعرض تبويب **التطبيق** في النتيجة حقائق التطبيق: الحزمة والإصدار ونوع البناء ومستويات SDK
+   والصلاحيات والمكوّنات والروابط العميقة والحزم وشهادة التوقيع. وتحمل نتائج تطبيق الجوال
    فئة من OWASP Mobile Top 10 (2024) ومجموعة من MASVS.
-4. يليه قسم **واجهات API والمفاتيح**: كل عنوان خادم واستدعاء API ومسار API ومفتاح ومعرّف
-   خدمة، مع الملف والسطر لكل موضع يظهر فيه.
+4. وتبويب **الواجهات والمفاتيح** يعرض كل عنوان خادم واستدعاء API ومسار API ومفتاح ومعرّف
+   خدمة، مع الملف والسطر لكل موضع يظهر فيه. ولكل مفتاح أيضاً القواعد التي اكتشفته وخطورته
+   (من 0 إلى 10) واختباره الحي.
+
+وفي الواجهة الكلاسيكية تبدأ الخطوات نفسها من **مصدر الفحص**، وقسم التطبيق وقسم **واجهات API
+والمفاتيح** في تبويب اللوحة.
 
 #### واجهات API والمفاتيح
 
-يبدأ القسم **بالتنبيهات** من الأخطر: المفاتيح والرموز داخل التطبيق، والعناوين غير المشفّرة
+يبدأ التبويب (القسم في الواجهة الكلاسيكية) **بالتنبيهات** من الأخطر: المفاتيح والرموز داخل التطبيق، والعناوين غير المشفّرة
 `http://`، وخوادم الاختبار والأنفاق (staging و ngrok)، وعناوين IP الخاصة، والمفاتيح داخل
 عنوان الطلب، وعناوين Webhook ورموز البوتات، وملف `.env` المضمَّن، وتذكيرات بفحص قواعد الوصول
 في Firebase و Supabase و S3. وفيه التبويبات:
 
 | التبويب | ماذا يعرض |
 |---|---|
-| المفاتيح | النوع والخدمة والقيمة المكتشفة كاملةً والخطورة ومواضعها في الملفات |
+| المفاتيح | المفتاح (مخفيّاً جزئياً)، والخدمة وفئتها، والقواعد التي اكتشفته، وموضعه، والخطورة (الدرجة من 10 والمستوى والضرر)، والاختبار الحي؛ والصف يُفتح ليعرض ما يستطيع المهاجم فعله وكل أنواع الضرر وسبب هذه الخطورة وما العمل ونتيجة الاختبار |
 | عناوين الخوادم والخوادم | كل عنوان وخادم، وخدمته (Firebase و Supabase و AWS و Stripe ... أو خادم التطبيق نفسه) وتنبيهاته |
 | استدعاءات API | استدعاءات HTTP و WebSocket و GraphQL مع الطريقة والهدف (الكود المصدري ونسخ debug) |
 | مسارات API | مسارات مثل `/api/v1/login` يحتفظ بها الكود المترجم كنصوص |
@@ -958,8 +1192,17 @@ FLUTTER_GUIDE_AR = """
 | قيم ملفات env. | القيم المكتشفة في ملفات `.env` المضمَّنة ومواضعها في الملفات |
 
 نسخة release لا تحتفظ بنص الكود، لكنها تحتفظ بكل نصوصه في `libapp.so`: فالعناوين والمفاتيح
-تبقى مقروءة حتى مع `--obfuscate`. ولا يُتصل بأي عنوان: العناوين تُقرأ فقط. والقائمة نفسها
-في التقارير وفي الأمر `python -m sca flutter apis <تطبيق أو مجلد>`.
+تبقى مقروءة حتى مع `--obfuscate`. ولا يُتصل بأي عنوان: العناوين تُقرأ فقط. والزر الاختياري
+**اختبر كل المفاتيح** في واجهة الويب وحده يرسل مفاتيح الفحص إلى خدماتها بعد نافذة موافقة، وهو
+معطَّل في وضع الاستضافة. مفتاح المزوّد المعروف (OpenAI و Anthropic و Groq و OpenRouter و Gemini
+وغيرها من مزوّدي الذكاء الاصطناعي، و Google و GitHub و GitLab و Slack و Stripe و SendGrid و
+Telegram و AWS ...) يُرسل في طلب قراءة واحد إلى عنوان المزوّد الرسمي، والمفتاح الذي لا يمكن
+اختباره بطلب (كلمة مرور أو مفتاح خاص أو webhook) يُقيَّم بحسب نوعه ومكانه. ويأخذ كل مفتاح خطورة
+من 0 إلى 10 وأنواع الضرر. والزر نفسه يفحص كل مورد Firebase اكتُشف (Realtime Database و Storage
+و Firestore) بطلب قراءة مجهول: يعرض جدول **الوصول إلى الخلفية دون تسجيل دخول (Firebase)** في
+عمود المصادقة «لا شيء (مفتوح)» وخطورة حرجة إذا أجاب دون مصادقة (مكشوف)، و«مطلوبة» إذا رفض
+(محمي). كل الفحوص للقراءة فقط، دون أي تعديل أو حذف. وتُحفظ النتائج مع الفحص وفي التقارير. والقائمة نفسها في التقارير وفي
+الأمر `python -m sca flutter apis <تطبيق أو مجلد>`.
 """
 
 

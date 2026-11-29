@@ -236,11 +236,11 @@ def test_scan_vulnerable_sample():
     for expected in [("app.py", "CWE-89"), ("app.py", "CWE-78"), ("app.py", "CWE-502"),
                      ("server.js", "CWE-89"), ("server.js", "CWE-78"),
                      ("index.php", "CWE-79"), ("index.php", "CWE-98"),
-                     ("LoginServlet.java", "CWE-89"), ("parser.c", "CWE-242"),
+                     ("LoginServlet.java", "CWE-89"), ("frontend.js", "CWE-79"),
                      ("config/settings.yaml", "CWE-798")]:
         assert expected in found
     assert result.grade == "F" and result.score < 20
-    assert result.files_scanned == 7 and result.lines_scanned > 300
+    assert result.files_scanned == 6 and result.lines_scanned > 250
     assert {"rules", "ast", "secrets"} <= set(result.engines_used)
     assert all(f.owasp and f.description and f.fix for f in result.findings)
     assert all(0 <= f.confidence <= 1 and 0 < f.risk_score <= 10 for f in result.findings)
@@ -255,7 +255,7 @@ def test_scan_safe_sample_scores_much_better():
 
 
 def test_scan_single_file_and_missing_path():
-    result = run_scan(str(VULN / "parser.c"), ScanOptions(save=False))
+    result = run_scan(str(VULN / "index.php"), ScanOptions(save=False))
     assert result.files_scanned == 1 and result.findings
     with pytest.raises(FileNotFoundError):
         run_scan(str(ROOT / "does-not-exist"), ScanOptions(save=False))
@@ -289,8 +289,8 @@ def test_scan_says_what_it_is_doing_while_it_does_it():
     assert [message.kind for message, _ in seen][0] == "step"
     assert all(0 <= fraction <= 1 for _, fraction in seen)
     assert text[0] == "Collecting the source files of %s" % VULN
-    assert any(t.startswith("7 files, ") for t in text)
-    assert any(t.startswith("Pattern rules: file 1 of 7 - ") for t in text)   # the file now
+    assert any(t.startswith("6 files, ") for t in text)
+    assert any(t.startswith("Pattern rules: file 1 of 6 - ") for t in text)   # the file now
     assert any(t.startswith("Pattern rules: ") and " found in " in t for t in text)
     assert "Bandit: skipped - switched off" in text
     assert "AI review: skipped - switched off" in text
@@ -317,7 +317,7 @@ def test_a_local_model_server_that_is_not_running_is_reported_at_once():
 
 
 def test_arabic_explanations():
-    result = run_scan(str(VULN / "parser.c"), ScanOptions(save=False, lang="ar"))
+    result = run_scan(str(VULN / "index.php"), ScanOptions(save=False, lang="ar"))
     assert any("؀" <= ch <= "ۿ" for ch in result.findings[0].description)
 
 

@@ -267,7 +267,7 @@ def test_flutter_tools_and_doctor(monkeypatch, capsys):
     assert cli(["doctor"]) == 0
     text = capsys.readouterr().out
     assert "Mobile apps" in text and "checks of manifests" in text
-    assert "C, Dart (built in)" in text
+    assert "Kotlin, Dart (built in)" in text
 
 
 def test_real_tool_hints_are_shown(capsys):

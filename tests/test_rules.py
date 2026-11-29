@@ -58,7 +58,7 @@ def test_imported_pattern_rules_pass_their_own_examples():
             checked += 1
         for sample in rule.examples_safe:
             assert not any(rule.matches(line) for line in sample.splitlines()), (rule.id, sample)
-    assert checked > 150
+    assert checked > 90
 
 
 def test_builtin_rules_pass_their_own_examples():
@@ -76,10 +76,9 @@ def test_builtin_rules_pass_their_own_examples():
 
 @pytest.mark.parametrize(("rule_id", "filename"), [
     ("JVM-GRPC-001", "Channel.java"), ("JVM-GRPC-001", "Channel.kt"),
-    ("DART-GRPC-001", "channel.dart"), ("GO-GRPC-001", "channel.go"),
+    ("DART-GRPC-001", "channel.dart"),
     ("JS-GRPC-001", "channel.js"), ("JS-GRPC-001", "channel.ts"),
     ("PY-AIOHTTP-001", "connector.py"), ("PY-PARAMIKO-001", "client.py"),
-    ("GO-SSH-001", "client.go"), ("CS-EFCORE-001", "Context.cs"),
 ])
 def test_client_library_rules_locate_only_the_setting(tmp_path, rule_id, filename):
     from sca.walker import SourceFile, detect_language
@@ -127,10 +126,11 @@ def test_imported_secret_rules_match_a_string_built_from_their_expression():
 
 
 def test_imported_rules_find_what_builtin_rules_did_not(tmp_path):
-    result = scan_text(tmp_path, "Crypto.cs", "var f = new BinaryFormatter();\n"
-                                              "var des = new DESCryptoServiceProvider();\n")
+    result = scan_text(tmp_path, "Tls.java",
+                       "f = SSLCertificateSocketFactory.getInsecure(0, null);\n"
+                       "cipher = new DESEngine();\n")
     ids = {rule_id for f in result.findings for rule_id in f.rule_ids}
-    assert "DEVSKIM-DS425070" in ids and any(i.startswith("DEVSKIM-DS1068") for i in ids)
+    assert "DEVSKIM-DS152094" in ids and "DEVSKIM-DS106866" in ids
 
 
 def test_imported_secret_format_is_found_and_masked(tmp_path):
@@ -322,9 +322,9 @@ def test_cli_rule_management(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "PHP-SQLI-001" in out and "JS-SQLI-001" not in out and "In total" in out
 
-    assert cli(["rules", "show", "DEVSKIM-DS425070"]) == 0
+    assert cli(["rules", "show", "DEVSKIM-DS152094"]) == 0
     out = capsys.readouterr().out
-    assert "DevSkim DS425070" in out and "MIT" in out and "BinaryFormatter" in out
+    assert "DevSkim DS152094" in out and "MIT" in out and "SSLCertificateSocketFactory" in out
 
     assert cli(["rules", "disable", "PHP-SQLI-001"]) == 0
     assert cli(["rules", "catalog", "--disabled", "--origin", "builtin"]) == 0
@@ -530,12 +530,13 @@ def test_owasp_benchmark_scoring(tmp_path):
 
 
 def test_bulk_enable_and_disable(capsys):
-    swift = [r.id for r in rulebook.list_rules(language="swift", origin="imported", kind="pattern")
-             if "swift" in r.languages and r.enabled]
-    assert swift
-    assert rulebook.set_enabled_many(swift, False) == len(swift)
-    assert not any(rulebook.get(i).enabled for i in swift)
-    assert rulebook.set_enabled_many(swift, False) == 0           # nothing left to change
+    python = [r.id for r in rulebook.list_rules(language="python", origin="imported",
+                                                kind="pattern")
+              if "python" in r.languages and r.enabled]
+    assert python
+    assert rulebook.set_enabled_many(python, False) == len(python)
+    assert not any(rulebook.get(i).enabled for i in python)
+    assert rulebook.set_enabled_many(python, False) == 0          # nothing left to change
     assert cli(["rules", "enable", "--origin", "imported", "--search", "DEVSKIM"]) == 0
     assert "Enabled" in capsys.readouterr().out
     assert all(r.enabled for r in rulebook.list_rules(text="DEVSKIM"))

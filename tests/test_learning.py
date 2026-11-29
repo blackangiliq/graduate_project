@@ -231,16 +231,22 @@ def test_scan_through_an_api_provider_keeps_the_key_out_of_the_output(openai_ser
 
 
 # ====================================================================== sandbox + validation
+# The weakness the static rules miss in the sample project: parse_str with one argument
+# writes the query string into local variables (CWE-621). The AI teaches the rule for it.
+PARSE_STR = r"\bparse_str\s*\(\s*\$[\w\[\]'\"]+\s*\)"
+
+
 def candidate(**overrides):
-    base = {"id": "LRN-C-120-test", "kind": "rule", "title": "memcpy with a variable length",
-            "languages": ["c"], "cwe": "CWE-120", "severity": "high",
-            "pattern": r"\bmemcpy\s*\([^,]+,[^,]+,\s*[A-Za-z_]\w*\s*\)", "exclude": "sizeof",
-            "examples_vulnerable": ["memcpy(dst, src, n);", "memcpy(buf, input, length);",
-                                    "memcpy(out, in, count);"],
-            "examples_safe": ["memcpy(dst, src, sizeof(dst));", "memcpy(dst, src, 16);",
-                              "memmove(dst, src, n);"],
-            "evidence": {"file": "parser.c", "line": 36,
-                         "snippet": "memcpy(packet, data, len); /* [C10] */"}}
+    base = {"id": "LRN-PHP-621-test", "kind": "rule",
+            "title": "parse_str without a result array",
+            "languages": ["php"], "cwe": "CWE-621", "severity": "high",
+            "pattern": PARSE_STR, "exclude": "",
+            "examples_vulnerable": ["parse_str($query);", "parse_str($_SERVER['QUERY_STRING']);",
+                                    "parse_str($body);"],
+            "examples_safe": ["parse_str($query, $params);",
+                              "parse_str($_SERVER['QUERY_STRING'], $out);", "parse_url($query);"],
+            "evidence": {"file": "index.php", "line": 38,
+                         "snippet": "parse_str($_SERVER['QUERY_STRING']); // [P18]"}}
     base.update(overrides)
     return base
 
@@ -262,25 +268,26 @@ def test_validation_accepts_a_good_rule(home):
     files = loop.load_files(str(VULN))
     report = validate.validate(candidate(), files, home)
     assert report["passed"], failed(report)
-    assert report["match_count"] == 1 and report["project_matches"][0]["file"] == "parser.c"
+    assert report["match_count"] == 1 and report["project_matches"][0]["file"] == "index.php"
     assert {c["name"] for c in report["checks"]} == {
         "schema", "compiles", "fast", "specific", "evidence", "examples", "clean corpus",
         "blast radius", "novelty"}
 
 
 @pytest.mark.parametrize("change,check", [
-    ({"pattern": r"memcpy\s*\((unclosed"}, "compiles"),
-    ({"pattern": r"(a+)+memcpy"}, "schema"),                        # nested quantifier
-    ({"pattern": r"memcpy" + "x?" * 200}, "schema"),                # too long
-    ({"cwe": "buffer overflow"}, "schema"),
+    ({"pattern": r"parse_str\s*\((unclosed"}, "compiles"),
+    ({"pattern": r"(a+)+parse_str"}, "schema"),                     # nested quantifier
+    ({"pattern": r"parse_str" + "x?" * 200}, "schema"),             # too long
+    ({"cwe": "variable overwrite"}, "schema"),
     ({"languages": ["klingon"]}, "schema"),
     ({"pattern": r"\w+\s*=\s*\w+"}, "specific"),                    # matches everyday code
-    ({"pattern": r"\bmemmove\s*\("}, "evidence"),                   # misses the real line
-    ({"examples_safe": ["memcpy(a, b, n);"]}, "examples"),          # matches its safe example
-    ({"pattern": r"\bstrncpy\s*\(|\bmemcpy\s*\(\w+, \w+, \w+\)"}, "clean corpus"),
-    ({"pattern": r"\bstrcpy\s*\(", "exclude": "", "evidence": {
-        "snippet": "strcpy(buffer, input); /* [C03] */"},
-      "examples_vulnerable": ["strcpy(a, b);", "strcpy(x, y);"]}, "novelty"),
+    ({"pattern": r"\bparse_url\s*\("}, "evidence"),                 # misses the real line
+    ({"examples_safe": ["parse_str($a);"]}, "examples"),            # matches its safe example
+    ({"pattern": PARSE_STR + r"|\bhtmlspecialchars\s*\("}, "clean corpus"),
+    ({"pattern": r"\bextract\s*\(\s*\$_(POST|GET|REQUEST)", "evidence": {
+        "snippet": "extract($_POST); // [P15]"},                     # a shipped rule has it
+      "examples_vulnerable": ["extract($_POST);", "extract($_GET);"],
+      "examples_safe": ["extract($row);", "$x = 1;"]}, "novelty"),
 ])
 def test_validation_rejects_bad_rules(home, change, check):
     files = loop.load_files(str(VULN))
@@ -290,19 +297,20 @@ def test_validation_rejects_bad_rules(home, change, check):
 
 def test_validation_rejects_slow_and_overbroad_rules(home, tmp_path, monkeypatch):
     monkeypatch.setattr(sandbox, "TIMEOUT_SECONDS", 2.0)
-    slow = validate.validate(candidate(pattern=r"memcpy|(n|nn)+y", exclude=""), None, home)
+    slow = validate.validate(candidate(pattern=r"parse_str|(n|nn)+y", exclude=""), None, home)
     assert failed(slow) == ["fast"]
 
     project = tmp_path / "big"
     project.mkdir()
-    (project / "a.c").write_text("\n".join("memcpy(a%d, b, n);" % i for i in range(300)))
+    (project / "a.php").write_text("<?php\n" + "\n".join("parse_str($q%d);" % i
+                                                          for i in range(300)))
     broad = validate.validate(candidate(), loop.load_files(str(project)), home)
     assert failed(broad) == ["blast radius"] and broad["match_count"] == 300
 
 
 def test_validation_uses_reviewer_dismissals_as_clean_code(home):
-    dismissed = Finding(rule_id="X", title="t", file="x.c", line=1, cwe="CWE-120",
-                        snippet="memcpy(header, trusted_header, header_len);", language="c")
+    dismissed = Finding(rule_id="X", title="t", file="x.php", line=1, cwe="CWE-621",
+                        snippet="parse_str($trusted_defaults);", language="php")
     home.set_feedback(dismissed, "fp")
     report = validate.validate(candidate(), None, home)
     assert failed(report) == ["clean corpus"]
@@ -312,19 +320,18 @@ def test_validation_uses_reviewer_dismissals_as_clean_code(home):
 # ====================================================================== the learning loop
 class Teacher(JsonHandler):
     """A scripted model that speaks the Ollama API. It 'knows' one weakness the static
-    engines miss (memcpy with an unchecked length) and first writes a wrong rule for it."""
+    engines miss (parse_str without a result array) and first writes a wrong rule for it."""
     log = []
     good_rule = {
-        "title": "memcpy with a length that is not derived from the destination size",
-        "cwe": "CWE-120", "severity": "high",
-        "pattern": "\\bmemcpy\\s*\\([^,]+,[^,]+,\\s*[A-Za-z_]\\w*\\s*\\)", "exclude": "sizeof",
-        "ignore_case": False,
-        "message": "The length is not checked against the size of the destination buffer.",
-        "fix": "Check the length against sizeof(destination) before copying.",
-        "examples_vulnerable": ["memcpy(dst, src, n);", "memcpy(buf, input, length);",
-                                "memcpy(out, in, count);"],
-        "examples_safe": ["memcpy(dst, src, sizeof(dst));", "memcpy(dst, src, 16);",
-                          "memmove(dst, src, n);"]}
+        "title": "parse_str without a result array overwrites variables",
+        "cwe": "CWE-621", "severity": "high",
+        "pattern": PARSE_STR, "exclude": "", "ignore_case": False,
+        "message": "parse_str with one argument writes the query string into local variables.",
+        "fix": "Pass a result array: parse_str($query, $params).",
+        "examples_vulnerable": ["parse_str($query);", "parse_str($_SERVER['QUERY_STRING']);",
+                                "parse_str($body);"],
+        "examples_safe": ["parse_str($query, $params);",
+                          "parse_str($_SERVER['QUERY_STRING'], $out);", "parse_url($query);"]}
 
     def do_GET(self):
         self.reply(200, {"models": [{"name": "teacher:1"}]})
@@ -350,7 +357,7 @@ class Teacher(JsonHandler):
             elif "previous answer was rejected" in user:
                 answer = Teacher.good_rule
             else:                                           # first attempt: wrong function
-                answer = dict(Teacher.good_rule, pattern="\\bmemmove\\s*\\(")
+                answer = dict(Teacher.good_rule, pattern="\\bparse_url\\s*\\(")
         elif system.startswith("A rule of a static code analysis tool reported a FALSE"):
             kind = "exclude"
             if "previous answer was rejected" in user:
@@ -360,11 +367,12 @@ class Teacher(JsonHandler):
                 answer = {"exclude": "md5", "reason": "it is fine"}
         elif "Already reported" in user:
             kind = "deep"
-            found = re.search(r"^(\d+): .*memcpy\(packet", user, re.M)
-            answer = {"findings": [{"line": int(found.group(1)), "cwe": "CWE-120",
-                                    "title": "memcpy with an unchecked length",
-                                    "severity": "high", "explanation": "len is not checked",
-                                    "fix": "check len"}] if found else []}
+            found = re.search(r"^(\d+): .*parse_str\(", user, re.M)
+            answer = {"findings": [{"line": int(found.group(1)), "cwe": "CWE-621",
+                                    "title": "parse_str without a result array",
+                                    "severity": "high",
+                                    "explanation": "the query string overwrites variables",
+                                    "fix": "pass a result array"}] if found else []}
         else:
             kind = "triage"
             answer = {"verdict": "true_positive", "confidence": 0.9,
@@ -382,19 +390,16 @@ def teacher():
 
 
 def test_learning_loop_end_to_end(teacher, home):
-    # The C/C++ memory checks find this memcpy on their own; switched off here, so that
-    # the scripted AI has something to teach.
-    static = ScanOptions(save=False, use_c_memory=False)
+    static = ScanOptions(save=False)
     c10 = lambda result: [f for f in result.findings                      # noqa: E731
-                          if f.file == "parser.c" and "memcpy" in f.snippet]
+                          if f.file == "index.php" and "parse_str" in f.snippet]
 
-    # 1. the static engines alone miss the unchecked memcpy
+    # 1. the static engines alone miss parse_str without a result array
     assert c10(run_scan(str(VULN), static, storage=home)) == []
 
     # 2. the AI deep scan finds it, and its second pass confirms it
     options = ScanOptions(use_llm=True, llm_deep_scan=True, llm_host=teacher,
-                          llm_model="teacher:1", llm_max_findings=0, save=False,
-                          use_c_memory=False)
+                          llm_model="teacher:1", llm_max_findings=0, save=False)
     result, files = scan_project(str(VULN), options, storage=home)
     found = c10(result)
     assert len(found) == 1 and found[0].engines == ["llm"]
@@ -408,7 +413,7 @@ def test_learning_loop_end_to_end(teacher, home):
     assert Teacher.log.count("rule") == 2
     assert [c["status"] for c in created] == ["pending"]
     pending = created[0]
-    assert pending["kind"] == "rule" and pending["languages"] == ["c"]
+    assert pending["kind"] == "rule" and pending["languages"] == ["php"]
     assert pending["source"] == "ollama/teacher:1" and pending["origin"] == "scan"
     assert pending["validation"]["passed"] and pending["validation"]["match_count"] == 1
 
@@ -426,8 +431,10 @@ def test_learning_loop_end_to_end(teacher, home):
     after = run_scan(str(VULN), static, storage=home)
     learned = c10(after)
     assert len(learned) == 1 and learned[0].engines == ["learned"]
-    assert learned[0].cwe == "CWE-120" and learned[0].rule_id == pending["id"]
-    assert learned[0].confidence <= store.PROBATION_CONFIDENCE + 0.01    # on probation
+    assert learned[0].cwe == "CWE-621" and learned[0].rule_id == pending["id"]
+    rule = next(r for r in rules_engine.load_rules() if r.id == pending["id"])
+    assert rule.confidence <= store.PROBATION_CONFIDENCE + 0.01          # on probation
+    assert learned[0].tainted                     # $_SERVER is outside input
     assert "1 from learned rules" in after.engine_notes["rules"]
     assert len(Teacher.log) == calls
 
@@ -436,9 +443,21 @@ def test_learning_loop_end_to_end(teacher, home):
     assert c10(run_scan(str(VULN), static, storage=home)) == []
 
 
-def test_unvalidated_candidates_cannot_be_approved(teacher, home):
+@pytest.fixture()
+def no_jvm_rules(monkeypatch):
+    """The shipped rules without the Java and Kotlin ones: every supported language has
+    rules for the common weaknesses, so the gaps that bootstrap fills are made here."""
+    real = rules_engine.load_rules
+
+    def load(*args, **kwargs):
+        return [r for r in real(*args, **kwargs) if r.id.startswith("LRN-")
+                or not {"java", "kotlin"} & set(r.languages)]
+    monkeypatch.setattr(rules_engine, "load_rules", load)
+
+
+def test_unvalidated_candidates_cannot_be_approved(teacher, home, no_jvm_rules):
     client = llm.OllamaClient(teacher, "teacher:1")
-    created = loop.bootstrap(client, home, "lua", ["CWE-89", "CWE-78"])
+    created = loop.bootstrap(client, home, "kotlin", ["CWE-89", "CWE-78"])
     by_cwe = {c["cwe"]: c for c in created}
     assert by_cwe["CWE-89"]["status"] == "pending" and by_cwe["CWE-89"]["origin"] == "bootstrap"
     assert by_cwe["CWE-78"]["status"] == "rejected_auto"                 # the ".*" rule
@@ -448,10 +467,10 @@ def test_unvalidated_candidates_cannot_be_approved(teacher, home):
         store.approve(home, "no-such-id")
     # bootstrap rules have no real evidence, so they are never approved automatically
     assert loop.auto_approve(home, created) == []
-    assert "CWE-89" in loop.coverage_gaps("lua", ["CWE-89"])
+    assert "CWE-89" in loop.coverage_gaps("kotlin", ["CWE-89"])
     store.approve(home, by_cwe["CWE-89"]["id"])
-    assert loop.coverage_gaps("lua", ["CWE-89"]) == []
-    assert loop.coverage_matrix()["lua"] == {"CWE-89": 1}
+    assert loop.coverage_gaps("kotlin", ["CWE-89"]) == []
+    assert loop.coverage_matrix()["kotlin"] == {"CWE-89": 1}
 
 
 def test_a_broken_learned_rule_file_never_stops_a_scan(home):
@@ -617,7 +636,7 @@ def test_cli_review_and_rule_commands(home, capsys, tmp_path):
     assert cli(["rules", "approve", "missing-id"]) == 1
     assert cli(["coverage"]) == 0
     out = capsys.readouterr().out
-    assert "ruby" in out and "AST taint engine" in out
+    assert "kotlin" in out and "AST taint engine" in out
     assert cli(["config", "--show"]) == 0 and "ollama" in capsys.readouterr().out
     assert cli(["doctor"]) == 0 and "LLM provider" in capsys.readouterr().out
     # learning needs a working provider; without one the command explains what to do
@@ -627,11 +646,11 @@ def test_cli_review_and_rule_commands(home, capsys, tmp_path):
 
 def test_cli_learn_and_approve(teacher, home, capsys):
     assert cli(["learn", str(VULN), "--quiet", "--llm-host", teacher, "--model", "teacher:1",
-                "--llm-max", "0", "--no-c-memory"]) == 0
+                "--llm-max", "0"]) == 0
     out = capsys.readouterr().out
     assert "1 passed validation" in out
-    candidate_id = re.search(r"(LRN-C-120-[0-9a-f]{6})", out).group(1)
-    assert cli(["rules", "show", candidate_id]) == 0 and "memcpy" in capsys.readouterr().out
+    candidate_id = re.search(r"(LRN-PHP-621-[0-9a-f]{6})", out).group(1)
+    assert cli(["rules", "show", candidate_id]) == 0 and "parse_str" in capsys.readouterr().out
     assert cli(["rules", "approve", "all"]) == 0
     assert "active from the next scan" in capsys.readouterr().out
     assert cli(["scan", str(VULN), "--quiet", "--format", "", "--top", "200"]) == 0
@@ -721,9 +740,9 @@ def test_evaluation_script_with_an_ai_provider(teacher, home, tmp_path):
     assert names[-2:] == ["All static + AI review", "All static + AI review, strict mode"]
     static = next(r for r in rows if r["name"] == "All static engines")
     with_ai, with_ai_strict = rows[-2], rows[-1]
-    # the scripted model finds the unchecked memcpy, which the C/C++ memory checks now
-    # report as well, so the AI review adds no new true positive here and loses none ...
-    assert with_ai["tp"] >= static["tp"]
+    # the scripted model finds parse_str without a result array, which no static rule
+    # reports: the AI review adds that true positive and loses none ...
+    assert with_ai["tp"] == static["tp"] + 1
     # ... and its review confirms the findings strict mode had set aside
     assert with_ai_strict["tp"] == with_ai["tp"]
     assert "deep scan added" in with_ai["ai"]["llm"]
@@ -731,21 +750,21 @@ def test_evaluation_script_with_an_ai_provider(teacher, home, tmp_path):
 
 # ====================================================================== keep learning
 def test_learning_repeats_until_nothing_new_is_found(teacher, home, capsys):
-    # round 1 learns and activates the memcpy rule; round 2 finds nothing new and stops
+    # round 1 learns and activates the parse_str rule; round 2 finds nothing new and stops
     assert cli(["learn", str(VULN), "--quiet", "--llm-host", teacher, "--model", "teacher:1",
-                "--llm-max", "0", "--rounds", "5", "--auto-approve", "--no-c-memory"]) == 0
+                "--llm-max", "0", "--rounds", "5", "--auto-approve"]) == 0
     out = capsys.readouterr().out
     assert "Round 1: 1 candidate(s), 1 passed validation, 1 activated" in out
     assert "Round 2: 0 candidate(s)" in out and "Round 3" not in out
     assert "Nothing new to learn from this project" in out
     assert len(store.read_learned()) == 1 and home.list_candidates("pending") == []
-    static = run_scan(str(VULN), ScanOptions(save=False, use_c_memory=False), storage=home)
+    static = run_scan(str(VULN), ScanOptions(save=False), storage=home)
     assert any(f.engines == ["learned"] for f in static.findings)
 
 
 def test_learning_without_auto_approve_stops_and_waits(teacher, home, capsys):
     assert cli(["learn", str(VULN), "--quiet", "--llm-host", teacher, "--model", "teacher:1",
-                "--llm-max", "0", "--rounds", "5", "--no-c-memory"]) == 0
+                "--llm-max", "0", "--rounds", "5"]) == 0
     out = capsys.readouterr().out
     assert "Round 1: 1 candidate(s), 1 passed validation, 0 activated" in out
     assert "Round 2" not in out and "Stopped after round 1" in out
@@ -753,15 +772,19 @@ def test_learning_without_auto_approve_stops_and_waits(teacher, home, capsys):
     assert store.read_learned() == []                     # nothing is active without you
 
 
-def test_bootstrap_all_fills_every_language_with_a_gap(teacher, home, capsys):
+def test_every_supported_language_has_sql_injection_rules():
+    assert loop.all_gaps(cwes=["CWE-89"]) == {}
+
+
+def test_bootstrap_all_fills_every_language_with_a_gap(teacher, home, capsys, no_jvm_rules):
     gaps = loop.all_gaps(cwes=["CWE-89"])
-    assert "elixir" in gaps and "lua" in gaps and "swift" in gaps
+    assert sorted(gaps) == ["java", "kotlin"]             # their rules are hidden here
     assert "dart" not in gaps                             # the Dart rules cover CWE-89
     assert "php" not in gaps and "python" not in gaps     # both have SQL injection rules
     client = llm.OllamaClient(teacher, "teacher:1")
-    created = loop.bootstrap_all(client, home, languages=["elixir", "lua", "php"],
+    created = loop.bootstrap_all(client, home, languages=["java", "kotlin", "php"],
                                  cwes=["CWE-89"])
-    assert sorted(c["languages"][0] for c in created) == ["elixir", "lua"]
+    assert [c["languages"][0] for c in created] == ["java"]   # Kotlin shares the Java rules
     assert all(c["status"] == "pending" and c["origin"] == "bootstrap" for c in created)
     assert cli(["learn", "--bootstrap", "klingon", "--quiet", "--llm-host", teacher,
                 "--model", "teacher:1"]) == 2

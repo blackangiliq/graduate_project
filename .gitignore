@@ -24,3 +24,6 @@ reports/
 *.jks
 *.keystore
 node_modules/
+
+# Claude Code local tooling (session-specific paths)
+.claude/

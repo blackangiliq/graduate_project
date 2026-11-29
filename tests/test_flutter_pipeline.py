@@ -488,13 +488,13 @@ def test_learning_skips_findings_in_strings_dumps(tmp_path):
 
 def test_coverage_counts_only_rules_for_whole_languages(monkeypatch):
     def rule(rule_id, files):
-        return rules_engine.parse_rule({"id": rule_id, "title": "t", "languages": ["lua"],
+        return rules_engine.parse_rule({"id": rule_id, "title": "t", "languages": ["kotlin"],
                                         "cwe": "CWE-78", "pattern": "os\\.execute",
                                         "files": files})
 
     monkeypatch.setattr(loop.rules_engine, "load_rules",
-                        lambda: [rule("A", []), rule("B", ["**/ci/*.lua"])])
-    assert loop.coverage_matrix()["lua"] == {"CWE-78": 1}
+                        lambda: [rule("A", []), rule("B", ["**/ci/*.kts"])])
+    assert loop.coverage_matrix()["kotlin"] == {"CWE-78": 1}
 
 
 # ------------------------------------------------------------------ reports of facts

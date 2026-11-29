@@ -212,6 +212,21 @@ class Storage:
                              (result.scan_id, evidence))
         return result.scan_id
 
+    def update_scan(self, result: ScanResult) -> bool:
+        """Write a saved scan again after it changed (key check results, reviews): its
+        result and counts; the original evidence stays as it was. False if not saved."""
+        if not result.scan_id:
+            return False
+        counts = result.counts()
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE scans SET score = ?, grade = ?, critical = ?, high = ?, medium = ?, "
+                "low = ?, info = ?, result_json = ? WHERE id = ?",
+                (result.score, result.grade, counts["critical"], counts["high"],
+                 counts["medium"], counts["low"], counts["info"],
+                 json.dumps(result.to_dict(), ensure_ascii=False), result.scan_id))
+        return cursor.rowcount == 1
+
     def count_scans(self, search: str = "") -> int:
         with self._connect() as conn:
             return conn.execute(
@@ -226,6 +241,16 @@ class Storage:
                 "WHERE instr(lower(target), lower(?)) > 0 ORDER BY id DESC LIMIT ? OFFSET ?",
                 (search, limit, offset)).fetchall()
         return [dict(row) for row in rows]
+
+    def latest_scan_for_target(self, target: str) -> Optional[Dict[str, Any]]:
+        """Find only the exact normalized target, never a substring match."""
+        normalized = str(Path(target).expanduser().resolve()).replace("\\", "/").rstrip("/")
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, target, started_at FROM scans "
+                "WHERE lower(rtrim(replace(target, char(92), '/'), '/')) = lower(?) "
+                "ORDER BY id DESC LIMIT 1", (normalized,)).fetchone()
+        return dict(row) if row else None
 
     def project_scores(self, target: str, limit: int = 200) -> List[Dict[str, Any]]:
         with self._connect() as conn:
@@ -252,7 +277,8 @@ class Storage:
             engine_notes=data.get("engine_notes", {}),
             findings=[Finding.from_dict(f) for f in data.get("findings", [])],
             score=data.get("score", 100), grade=data.get("grade", "A"),
-            ai=data.get("ai", {}), app=data.get("app", {}), scan_id=scan_id)
+            ai=data.get("ai", {}), app=data.get("app", {}), stack=data.get("stack", {}),
+            key_checks=data.get("key_checks", {}), scan_id=scan_id)
         if row["evidence_size"] is not None:
             try:
                 result.decoded_files, result.visible_apis = _decode_evidence(row["evidence_payload"])

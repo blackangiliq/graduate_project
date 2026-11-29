@@ -8,7 +8,7 @@
 
 ## بالعربية
 
-هذا المجلد يجمع **19 مختبراً** من مصادر مختلفة (OWASP، وشركات أمن، وباحثين مستقلين) بـ
+هذا المجلد يجمع **15 مختبراً** من مصادر مختلفة (OWASP، وشركات أمن، وباحثين مستقلين) بـ
 **أكثر من 10 لغات برمجة**، منها ثلاثة تطبيقات Flutter، لنختبر عليها الأداة على كود لم يُكتب معها.
 
 **لماذا لا يوجد كود المختبرات نفسه في المستودع؟** لأنها ملك مؤلفيها وبرخص مختلفة (GPL و MIT
@@ -18,7 +18,7 @@
 ### التشغيل
 
 ```bash
-python infected_project/fetch_labs.py          # ينزّل المختبرات الـ 19 (نحو 195 MB على القرص)
+python infected_project/fetch_labs.py          # ينزّل المختبرات الـ 15
 python infected_project/scan_labs.py           # يفحصها كلها ويكتب RESULTS.md
 python infected_project/scan_labs.py --reports # ومعها تقرير HTML و JSON لكل مختبر
 python evaluation/flutter_eval.py              # استرجاع الأداة على مختبرات Flutter الثلاثة
@@ -35,23 +35,19 @@ python evaluation/flutter_eval.py              # استرجاع الأداة ع�
 | 2 | pygoat | Python (Django) | [adeyosemanputra/pygoat](https://github.com/adeyosemanputra/pygoat) | MIT | مختبرات OWASP Top 10 ببايثون |
 | 3 | dvna | JavaScript (Node.js) | [appsecco/dvna](https://github.com/appsecco/dvna) | MIT | OWASP Top 10 في تطبيق Express، من شركة Appsecco |
 | 4 | JavaVulnerableLab | Java, JSP | [CSPF-Founder/JavaVulnerableLab](https://github.com/CSPF-Founder/JavaVulnerableLab) | GPL-2.0 | الحقن و XSS و IDOR و CSRF و XXE و SSRF وفك التسلسل |
-| 5 | govwa | Go | [0c34/govwa](https://github.com/0c34/govwa) | غير مذكورة | حقن SQL و XSS و IDOR والمصادقة في جهة العميل |
-| 6 | railsgoat | Ruby on Rails | [OWASP/railsgoat](https://github.com/OWASP/railsgoat) | MIT | OWASP Top 10 مع الإسناد الجماعي والانعكاس غير الآمن |
-| 7 | WebGoat.NET | C# (ASP.NET) | [OWASP/WebGoat.NET](https://github.com/OWASP/WebGoat.NET) | غير مذكورة | حقن SQL و XSS والتلاعب بالمسارات وإعدادات Web.config غير الآمنة |
-| 8 | Damn_Vulnerable_C_Program | C | [hardik05/Damn_Vulnerable_C_Program](https://github.com/hardik05/Damn_Vulnerable_C_Program) | غير مذكورة | أخطاء الذاكرة: التجاوز والتحرير المزدوج والاستخدام بعد التحرير والتسرب |
-| 9 | NodeGoat | JavaScript (Node.js) | [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | Apache-2.0 | OWASP Top 10 في تطبيق Node.js مع شرح لكل ثغرة |
-| 10 | juice-shop | TypeScript | [juice-shop/juice-shop](https://github.com/juice-shop/juice-shop) | MIT | أشهر متجر غير آمن من OWASP، أكثر من 100 تحدٍّ |
-| 11 | WebGoat | Java (Spring Boot) | [WebGoat/WebGoat](https://github.com/WebGoat/WebGoat) | GPL-2.0 | دروس OWASP التفاعلية: الحقن و XXE وفك التسلسل و JWT واجتياز المسارات |
-| 12 | Broken-Vulnerable-Code-Snippets | لغات كثيرة | [snoopysecurity/Broken-Vulnerable-Code-Snippets](https://github.com/snoopysecurity/Broken-Vulnerable-Code-Snippets) | غير مذكورة | مقاطع كود ضعيفة صغيرة بلغات كثيرة لاختبار أدوات التحليل الستاتيكي |
-| 13 | DSVW | Python | [stamparm/DSVW](https://github.com/stamparm/DSVW) | Unlicense | نحو 100 سطر بايثون فيها أكثر من 20 نوع ثغرة، من مؤلف sqlmap |
-| 14 | VAmPI | Python (Flask API) | [erev0s/VAmPI](https://github.com/erev0s/VAmPI) | MIT | واجهة REST API ضعيفة تغطي OWASP API Security Top 10 |
-| 15 | xvwa | PHP | [s4n7h0/xvwa](https://github.com/s4n7h0/xvwa) | GPL-3.0 | الحقن و XSS ورفع الملفات وإدارة الجلسات غير الآمنة |
-| 16 | DVGA | Python (GraphQL) | [dolevf/Damn-Vulnerable-GraphQL-Application](https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application) | MIT | الحقن و SSRF وحجب الخدمة وكشف المعلومات عبر GraphQL |
-| 17 | DVMA | Dart (Flutter), Kotlin, Swift | [cpeoples/dvma](https://github.com/cpeoples/dvma) | MIT | تطبيق جوال فيه 218 وحدة ضعيفة عمداً في 15 فئة (التخزين والتشفير والشبكة والمنصّة و WebView وسلسلة التوريد والمصادقة والذكاء الاصطناعي)، ولكل وحدة أرقام CWE في سجلّه |
-| 18 | DVFA | Dart (Flutter), Python | [Schmiemandev/dvfa](https://github.com/Schmiemandev/dvfa) | MIT | تطبيق مالي فيه 10 تحدّيات موثّقة: PIN في SharedPreferences، و HTTP غير مشفّر، وحقن SQL في sqflite، ورابط عميق يُطلق تحويلاً، ومفتاح AES مكتوب في الكود |
-| 19 | Ostorlab-Insecure-Flutter | Dart (Flutter) | [Ostorlab/ostorlab_insecure_ios_app](https://github.com/Ostorlab/ostorlab_insecure_ios_app) | Apache-2.0 | 16 ملفاً في كل منها ثغرة واحدة: نمط ECB، ومتجه تهيئة ثابت، وتجزئة ضعيفة، وعشوائية غير آمنة، واتصال غير مشفّر، وحقن SQL، واجتياز المسارات، وتنفيذ الأوامر، وإعدادات WebView |
+| 5 | NodeGoat | JavaScript (Node.js) | [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | Apache-2.0 | OWASP Top 10 في تطبيق Node.js مع شرح لكل ثغرة |
+| 6 | juice-shop | TypeScript | [juice-shop/juice-shop](https://github.com/juice-shop/juice-shop) | MIT | أشهر متجر غير آمن من OWASP، أكثر من 100 تحدٍّ |
+| 7 | WebGoat | Java (Spring Boot) | [WebGoat/WebGoat](https://github.com/WebGoat/WebGoat) | GPL-2.0 | دروس OWASP التفاعلية: الحقن و XXE وفك التسلسل و JWT واجتياز المسارات |
+| 8 | Broken-Vulnerable-Code-Snippets | لغات كثيرة | [snoopysecurity/Broken-Vulnerable-Code-Snippets](https://github.com/snoopysecurity/Broken-Vulnerable-Code-Snippets) | غير مذكورة | مقاطع كود ضعيفة صغيرة بلغات كثيرة لاختبار أدوات التحليل الستاتيكي |
+| 9 | DSVW | Python | [stamparm/DSVW](https://github.com/stamparm/DSVW) | Unlicense | نحو 100 سطر بايثون فيها أكثر من 20 نوع ثغرة، من مؤلف sqlmap |
+| 10 | VAmPI | Python (Flask API) | [erev0s/VAmPI](https://github.com/erev0s/VAmPI) | MIT | واجهة REST API ضعيفة تغطي OWASP API Security Top 10 |
+| 11 | xvwa | PHP | [s4n7h0/xvwa](https://github.com/s4n7h0/xvwa) | GPL-3.0 | الحقن و XSS ورفع الملفات وإدارة الجلسات غير الآمنة |
+| 12 | DVGA | Python (GraphQL) | [dolevf/Damn-Vulnerable-GraphQL-Application](https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application) | MIT | الحقن و SSRF وحجب الخدمة وكشف المعلومات عبر GraphQL |
+| 13 | DVMA | Dart (Flutter), Kotlin, Swift | [cpeoples/dvma](https://github.com/cpeoples/dvma) | MIT | تطبيق جوال فيه 218 وحدة ضعيفة عمداً في 15 فئة (التخزين والتشفير والشبكة والمنصّة و WebView وسلسلة التوريد والمصادقة والذكاء الاصطناعي)، ولكل وحدة أرقام CWE في سجلّه |
+| 14 | DVFA | Dart (Flutter), Python | [Schmiemandev/dvfa](https://github.com/Schmiemandev/dvfa) | MIT | تطبيق مالي فيه 10 تحدّيات موثّقة: PIN في SharedPreferences، و HTTP غير مشفّر، وحقن SQL في sqflite، ورابط عميق يُطلق تحويلاً، ومفتاح AES مكتوب في الكود |
+| 15 | Ostorlab-Insecure-Flutter | Dart (Flutter) | [Ostorlab/ostorlab_insecure_ios_app](https://github.com/Ostorlab/ostorlab_insecure_ios_app) | Apache-2.0 | 16 ملفاً في كل منها ثغرة واحدة: نمط ECB، ومتجه تهيئة ثابت، وتجزئة ضعيفة، وعشوائية غير آمنة، واتصال غير مشفّر، وحقن SQL، واجتياز المسارات، وتنفيذ الأوامر، وإعدادات WebView |
 
-**مختبرات Flutter الثلاثة** (17 إلى 19) تقيس وحدة تطبيقات Flutter و Android. لكل منها ملف إجابات
+**مختبرات Flutter الثلاثة** (13 إلى 15) تقيس وحدة تطبيقات Flutter و Android. لكل منها ملف إجابات
 صحيحة: سجل DVMA نفسه (الوحدة وأرقام CWE الخاصة بها)، وملفان كتبناهما لـ DVFA و Ostorlab من توثيقهما
 وكودهما مع ملف كل بند وسطره (`evaluation/flutter_truth/`). النتائج في
 `evaluation/flutter_results.md`: DVMA 26 من 218 وحدة، و Ostorlab 15 من 16 ملفاً، و DVFA 5 من 10
@@ -82,7 +78,7 @@ python evaluation/flutter_eval.py              # استرجاع الأداة ع�
 
 ## In English
 
-This folder gathers **19 labs** from different sources (OWASP, security companies and
+This folder gathers **15 labs** from different sources (OWASP, security companies and
 independent researchers) in **more than 10 programming languages**, three of them Flutter
 apps, to test the tool on code that was not written together with it.
 
@@ -92,7 +88,7 @@ accept. The repository holds the list, pinned to one commit per lab (`labs.json`
 script that downloads all of them with one command.
 
 ```bash
-python infected_project/fetch_labs.py          # downloads the 19 labs (about 195 MB on disk)
+python infected_project/fetch_labs.py          # downloads the 15 labs
 python infected_project/scan_labs.py           # scans all of them, writes RESULTS.md
 python infected_project/scan_labs.py --reports # plus an HTML and JSON report per lab
 python evaluation/flutter_eval.py              # recall on the three Flutter labs
@@ -107,23 +103,19 @@ page has a **Scan this lab** button.
 | 2 | pygoat | Python (Django) | [adeyosemanputra/pygoat](https://github.com/adeyosemanputra/pygoat) | MIT | OWASP Top 10 labs in Python |
 | 3 | dvna | JavaScript (Node.js) | [appsecco/dvna](https://github.com/appsecco/dvna) | MIT | OWASP Top 10 in an Express app, by Appsecco |
 | 4 | JavaVulnerableLab | Java, JSP | [CSPF-Founder/JavaVulnerableLab](https://github.com/CSPF-Founder/JavaVulnerableLab) | GPL-2.0 | Injections, XSS, IDOR, CSRF, XXE, SSRF, deserialization |
-| 5 | govwa | Go | [0c34/govwa](https://github.com/0c34/govwa) | not stated | SQL injection, XSS, IDOR, client-side authentication |
-| 6 | railsgoat | Ruby on Rails | [OWASP/railsgoat](https://github.com/OWASP/railsgoat) | MIT | OWASP Top 10 with mass assignment and unsafe reflection |
-| 7 | WebGoat.NET | C# (ASP.NET) | [OWASP/WebGoat.NET](https://github.com/OWASP/WebGoat.NET) | not stated | SQL injection, XSS, path manipulation, insecure Web.config |
-| 8 | Damn_Vulnerable_C_Program | C | [hardik05/Damn_Vulnerable_C_Program](https://github.com/hardik05/Damn_Vulnerable_C_Program) | not stated | Memory bugs: overflows, double free, use after free, leaks |
-| 9 | NodeGoat | JavaScript (Node.js) | [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | Apache-2.0 | OWASP Top 10 in a Node.js app with a tutorial per issue |
-| 10 | juice-shop | TypeScript | [juice-shop/juice-shop](https://github.com/juice-shop/juice-shop) | MIT | OWASP's flagship insecure shop, 100+ challenges |
-| 11 | WebGoat | Java (Spring Boot) | [WebGoat/WebGoat](https://github.com/WebGoat/WebGoat) | GPL-2.0 | OWASP lessons: injection, XXE, deserialization, JWT, path traversal |
-| 12 | Broken-Vulnerable-Code-Snippets | many | [snoopysecurity/Broken-Vulnerable-Code-Snippets](https://github.com/snoopysecurity/Broken-Vulnerable-Code-Snippets) | not stated | Small vulnerable snippets in many languages, for testing static analyzers |
-| 13 | DSVW | Python | [stamparm/DSVW](https://github.com/stamparm/DSVW) | Unlicense | 100 lines of Python with 20+ kinds of vulnerability, by the author of sqlmap |
-| 14 | VAmPI | Python (Flask API) | [erev0s/VAmPI](https://github.com/erev0s/VAmPI) | MIT | A vulnerable REST API for the OWASP API Security Top 10 |
-| 15 | xvwa | PHP | [s4n7h0/xvwa](https://github.com/s4n7h0/xvwa) | GPL-3.0 | Injections, XSS, upload, insecure session handling |
-| 16 | DVGA | Python (GraphQL) | [dolevf/Damn-Vulnerable-GraphQL-Application](https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application) | MIT | Injections, SSRF, denial of service, information disclosure via GraphQL |
-| 17 | DVMA | Dart (Flutter), Kotlin, Swift | [cpeoples/dvma](https://github.com/cpeoples/dvma) | MIT | Mobile app with 218 deliberately vulnerable modules in 15 categories (storage, crypto, network, platform, WebView, supply chain, auth, AI), each with its CWEs in a registry |
-| 18 | DVFA | Dart (Flutter), Python | [Schmiemandev/dvfa](https://github.com/Schmiemandev/dvfa) | MIT | FinTech app with 10 documented challenges: PIN in SharedPreferences, cleartext HTTP, SQL injection in sqflite, a deep link that runs a transfer, a hard-coded AES key |
-| 19 | Ostorlab-Insecure-Flutter | Dart (Flutter) | [Ostorlab/ostorlab_insecure_ios_app](https://github.com/Ostorlab/ostorlab_insecure_ios_app) | Apache-2.0 | 16 files with one weakness each: ECB mode, static IV, weak hash, insecure random, cleartext traffic, SQL injection, path traversal, command execution, WebView settings |
+| 5 | NodeGoat | JavaScript (Node.js) | [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | Apache-2.0 | OWASP Top 10 in a Node.js app with a tutorial per issue |
+| 6 | juice-shop | TypeScript | [juice-shop/juice-shop](https://github.com/juice-shop/juice-shop) | MIT | OWASP's flagship insecure shop, 100+ challenges |
+| 7 | WebGoat | Java (Spring Boot) | [WebGoat/WebGoat](https://github.com/WebGoat/WebGoat) | GPL-2.0 | OWASP lessons: injection, XXE, deserialization, JWT, path traversal |
+| 8 | Broken-Vulnerable-Code-Snippets | many | [snoopysecurity/Broken-Vulnerable-Code-Snippets](https://github.com/snoopysecurity/Broken-Vulnerable-Code-Snippets) | not stated | Small vulnerable snippets in many languages, for testing static analyzers |
+| 9 | DSVW | Python | [stamparm/DSVW](https://github.com/stamparm/DSVW) | Unlicense | 100 lines of Python with 20+ kinds of vulnerability, by the author of sqlmap |
+| 10 | VAmPI | Python (Flask API) | [erev0s/VAmPI](https://github.com/erev0s/VAmPI) | MIT | A vulnerable REST API for the OWASP API Security Top 10 |
+| 11 | xvwa | PHP | [s4n7h0/xvwa](https://github.com/s4n7h0/xvwa) | GPL-3.0 | Injections, XSS, upload, insecure session handling |
+| 12 | DVGA | Python (GraphQL) | [dolevf/Damn-Vulnerable-GraphQL-Application](https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application) | MIT | Injections, SSRF, denial of service, information disclosure via GraphQL |
+| 13 | DVMA | Dart (Flutter), Kotlin, Swift | [cpeoples/dvma](https://github.com/cpeoples/dvma) | MIT | Mobile app with 218 deliberately vulnerable modules in 15 categories (storage, crypto, network, platform, WebView, supply chain, auth, AI), each with its CWEs in a registry |
+| 14 | DVFA | Dart (Flutter), Python | [Schmiemandev/dvfa](https://github.com/Schmiemandev/dvfa) | MIT | FinTech app with 10 documented challenges: PIN in SharedPreferences, cleartext HTTP, SQL injection in sqflite, a deep link that runs a transfer, a hard-coded AES key |
+| 15 | Ostorlab-Insecure-Flutter | Dart (Flutter) | [Ostorlab/ostorlab_insecure_ios_app](https://github.com/Ostorlab/ostorlab_insecure_ios_app) | Apache-2.0 | 16 files with one weakness each: ECB mode, static IV, weak hash, insecure random, cleartext traffic, SQL injection, path traversal, command execution, WebView settings |
 
-The three Flutter labs (17 to 19) measure the Flutter/Android module. Each has a truth
+The three Flutter labs (13 to 15) measure the Flutter/Android module. Each has a truth
 file: DVMA's own registry (module and CWEs), and two files written for DVFA and Ostorlab
 from their documentation and code, with the file and line of every item
 (`evaluation/flutter_truth/`). Results in `evaluation/flutter_results.md`: DVMA 26 of 218

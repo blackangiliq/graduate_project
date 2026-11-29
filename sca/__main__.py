@@ -163,7 +163,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         llm_deep_scan=args.deep, lang=args.lang, save=not args.no_save,
         strict=args.strict, use_feedback=not args.no_feedback,
         include_tests=not args.skip_tests, use_taint_lite=not args.no_taint_lite,
-        use_c_memory=not args.no_c_memory, use_flutter=not args.no_flutter,
+        use_flutter=not args.no_flutter,
         apk_tools=args.apk_tools,
         llm_deep_max_files=args.deep_max_files, llm_timeout=args.llm_timeout,
         **_llm_settings(args))
@@ -318,9 +318,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
              origins["imported"]["enabled"], origins["learned"]["enabled"],
              origins["custom"]["enabled"], counts["secret"]))
     print("  [ok] ast        Python taint analysis, inter-procedural within a file (built in)")
-    print("  [ok] taint-lite input tracing for JS, PHP, Java, Go, C#, Ruby, C, Dart (built in)")
-    print("  [ok] c-memory   C/C++ double free, use after free, leaks, overflowing sizes, "
-          "bounds (built in)")
+    print("  [ok] taint-lite input tracing for JS/TS, PHP, Java, Kotlin, Dart (built in)")
     print("  [ok] secrets    key formats + entropy (built in)")
     tools = external.availability()
     hints = {"bandit": "pip install bandit",
@@ -381,7 +379,7 @@ def cmd_learn(args: argparse.Namespace) -> int:
     if args.path:
         options = ScanOptions(use_llm=True, llm_deep_scan=True,
                               llm_deep_max_files=args.max_files, llm_max_findings=args.llm_max,
-                              use_c_memory=not args.no_c_memory, save=False,
+                              save=False,
                               **_llm_settings(args))
         try:
             report = loop.learn_until_stable(
@@ -940,14 +938,26 @@ def cmd_train(args: argparse.Namespace) -> int:
 
 
 def cmd_ui(args: argparse.Namespace) -> int:
+    """Start the web interface (sca/web), or the previous Streamlit dashboard with --classic."""
+    if args.classic:
+        return _classic_ui(args)
+    from .web import serve
+    host = args.host or "127.0.0.1"
+    port = 8765 if args.port is None else args.port
+    return serve(host, port, open_browser=not args.no_browser)
+
+
+def _classic_ui(args: argparse.Namespace) -> int:
     import threading
     import webbrowser
 
-    url = "http://localhost:%d" % args.port
+    port = 8501 if args.port is None else args.port
+    host = args.host or "localhost"
+    url = "http://localhost:%d" % port
     # headless: Streamlit does not ask first-time questions in the terminal; we open the
     # browser ourselves. address=localhost: the dashboard is not reachable from the network.
     cmd = [sys.executable, "-m", "streamlit", "run", str(ROOT / "app.py"),
-           "--server.port", str(args.port), "--server.address", "localhost",
+           "--server.port", str(port), "--server.address", host,
            "--server.headless", "true", "--browser.gatherUsageStats", "false"]
     print("Starting the dashboard at %s  (press Ctrl+C to stop)" % url)
     if not args.no_browser:
@@ -1016,9 +1026,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--llm-timeout", type=int, default=180,
                       help="seconds to wait for one AI answer (default 180)")
     scan.add_argument("--no-taint-lite", action="store_true",
-                      help="do not trace user input for JS, PHP, Java, Go, C#, Ruby, C, Dart")
-    scan.add_argument("--no-c-memory", action="store_true",
-                      help="skip the C/C++ memory checks (double free, use after free, ...)")
+                      help="do not trace user input for JS/TS, PHP, Java, Kotlin, Dart")
     scan.add_argument("--no-flutter", action="store_true",
                       help="skip the Flutter/Android checks (manifest, network security, "
                            "signing, build, dependencies); a source project then also has no "
@@ -1055,8 +1063,6 @@ def build_parser() -> argparse.ArgumentParser:
     learn.add_argument("--max-files", type=int, default=10, help="files the AI audits")
     learn.add_argument("--max-rules", type=int, default=20, help="candidates per run")
     learn.add_argument("--llm-max", type=int, default=60, help="max findings the AI reviews")
-    learn.add_argument("--no-c-memory", action="store_true",
-                       help="skip the C/C++ memory checks in the scans of the learning loop")
     learn.add_argument("--quiet", action="store_true")
     _add_llm_arguments(learn)
     learn.set_defaults(func=cmd_learn)
@@ -1157,9 +1163,15 @@ The options can come before or after the action and the path.""")
     train.add_argument("--show-features", action="store_true")
     train.set_defaults(func=cmd_train)
 
-    ui = sub.add_parser("ui", help="start the web dashboard")
-    ui.add_argument("--port", type=int, default=8501)
+    ui = sub.add_parser("ui", help="start the web interface (http://127.0.0.1:8765)")
+    ui.add_argument("--port", type=int, default=None,
+                    help="port (default 8765; 8501 with --classic)")
+    ui.add_argument("--host", default=None,
+                    help="address to listen on (default 127.0.0.1; use 0.0.0.0 only with "
+                         "SCA_HOSTED=1 behind a trusted proxy)")
     ui.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    ui.add_argument("--classic", action="store_true",
+                    help="start the previous Streamlit dashboard (app.py) instead")
     ui.set_defaults(func=cmd_ui)
     return parser
 

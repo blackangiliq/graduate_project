@@ -368,6 +368,14 @@ def rules_for(language: str, rules: Optional[List[Rule]] = None,
             and r.enabled and r.kind == "pattern"]
 
 
+def rules_for_files(rules: Optional[List[Rule]] = None,
+                    disabled: Optional[Set[str]] = None) -> List[Rule]:
+    """The active rules that name the files they read (CI files, build scripts ...)."""
+    disabled = disabled or set()
+    return [r for r in (rules if rules is not None else load_rules())
+            if r.files and r.id not in disabled and r.enabled and r.kind == "pattern"]
+
+
 _ASSIGNED_PYTHON_STRING = re.compile(r"""^[\w.]+(?:\s*:\s*[\w.]+)?\s*=\s*[rRbBuUfF]*(?P<quote>'''|\"\"\")""")
 
 
@@ -464,13 +472,18 @@ def scan_file(sf: SourceFile, disabled: Optional[Set[str]] = None,
             if rule.id not in ids and rule.applies_to(sf.rel):
                 ids.add(rule.id)
                 active.append(rule)
+    if sf.language == "data":     # a build script gets the rules that name its files
+        for rule in rules_for_files(rules, disabled):
+            if rule.id not in ids and rule.applies_to(sf.rel):
+                ids.add(rule.id)
+                active.append(rule)
     if not active:
         return []
     # On a page, a JavaScript rule (that is not also a rule of the page's own language)
     # looks only at the lines that hold script.
-    own = sf.rule_language
-    page_only = {r.id for r in active if len(sf.rule_languages) > 1
-                 and own not in r.languages and "any" not in r.languages}
+    own = {sf.rule_language, sf.language}
+    page_only = {r.id for r in active if sf.is_page
+                 and not own & set(r.languages) and "any" not in r.languages}
     scripts = script_lines(sf) if page_only else set()
     findings: List[Finding] = []
     source_code = None

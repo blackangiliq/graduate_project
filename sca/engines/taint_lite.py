@@ -29,20 +29,31 @@ BOOST = 0.15
 TAINT_CWES = FLOW_CWES
 
 SOURCES: Dict[str, "re.Pattern[str]"] = {
+    # Node.js, Express and Next.js (route handlers, server components, middleware)
     "javascript": re.compile(
         r"\breq(uest)?\.(query|params|body|headers|cookies)\b|\blocation\.(search|hash|href)\b"
-        r"|\bdocument\.(URL|cookie|referrer)\b|\bURLSearchParams\b|\bprocess\.argv\b"),
-    "php": re.compile(r"\$_(GET|POST|REQUEST|COOKIE|FILES|SERVER)\b|php://input"),
+        r"|\bdocument\.(URL|cookie|referrer)\b|\bURLSearchParams\b|\bprocess\.argv\b"
+        r"|\b(req|request)\.nextUrl\.searchParams\b|\bsearchParams\.get\s*\("
+        r"|\bawait\s+(req|request)\.(json|formData|text)\s*\(|\buseSearchParams\s*\("
+        r"|\b(context|ctx)\.(query|params)\b"),
+    # plain PHP and Laravel
+    "php": re.compile(r"\$_(GET|POST|REQUEST|COOKIE|FILES|SERVER)\b|php://input"
+                      r"|\$request->(input|query|post|get|all|cookie|header|route|json)\s*\("
+                      r"|\brequest\(\s*\)->(input|query|all|get)\s*\(|\brequest\(\s*['\"]"
+                      r"|\b(Request|Input)::(input|get|query|all)\s*\("),
     "java": re.compile(
         r"\.getParameter(Values|Map|Names)?\s*\(|\.getHeaders?\s*\(|\.getHeaderNames\s*\("
         r"|\.getCookies\s*\(|\b\w*[cC]ookie\w*\.getValue\s*\(|\.getQueryString\s*\("
         r"|\.getRequestURI\s*\(|\.getPathInfo\s*\(|\.getReader\s*\("
         r"|@RequestParam|@PathVariable|@RequestBody|@RequestHeader|@CookieValue"
-        r"|\.getInputStream\s*\("),
-    "go": re.compile(r"\.(FormValue|PostFormValue)\s*\(|\.URL\.Query\(\)|mux\.Vars\(|\bos\.Args\b"),
-    "csharp": re.compile(r"\bRequest\.(QueryString|Form|Params|Cookies|Headers|Query)\b|\bRequest\["),
-    "ruby": re.compile(r"\bparams\[|\brequest\.(params|body|headers)\b|\bcookies\["),
-    "c": re.compile(r"\bargv\b|\bgetenv\s*\("),
+        r"|\.getInputStream\s*\("
+        # Android (Java and Kotlin): intent extras, deep-link URIs, typed text
+        r"|\.get(String|Int|Long|Boolean|Parcelable|Serializable|Bundle|CharSequence)Extra\s*\("
+        r"|\bintent\.(data|extras|dataString)\b|\.getQueryParameter\s*\(|\.getDataString\s*\("
+        r"|\b\w*(EditText|editText)\w*\.text\b|\.getText\s*\(\s*\)\.toString\s*\("
+        # Ktor (Kotlin servers): route and query parameters, received bodies
+        r"|\bcall\.(parameters|request\.queryParameters|request\.headers|request\.cookies)\b"
+        r"|\bcall\.receive(Parameters|Text|Multipart)?\s*[<(]"),
     # Flutter: text typed into a field, deep links and route parameters, push messages,
     # the page URL on the web, console input, and requests to a Dart server (shelf, dart:io)
     "dart": re.compile(
@@ -62,15 +73,14 @@ LANGUAGE_SANITIZERS: Dict[str, "re.Pattern[str]"] = {
 SANITIZERS = re.compile(
     r"htmlspecialchars|htmlentities|escapeshellarg|escapeshellcmd|intval|\(int\)|parseInt"
     r"|parseFloat|Number\(|encodeURIComponent|escapeHtml|sanitize|basename|Integer\.parseInt"
-    r"|Long\.parseLong|strconv\.Atoi|filepath\.Base|\.to_i\b|Convert\.ToInt|int\.Parse"
+    r"|Long\.parseLong|\.toInt(OrNull)?\(|int\.Parse"
     r"|DOMPurify|Encode\.for|encodeFor[A-Z]\w*\(|htmlEscape|escapeXml|escapeEcmaScript"
-    r"|HtmlEncode|GetFileName|\.getName\(\)|FilenameUtils\.getName|prepare\("
+    r"|\.getName\(\)|FilenameUtils\.getName|prepare\("
     r"|real_escape_string|pg_escape_(string|literal)|->quote\(|PDO::quote|esc_sql",
     re.IGNORECASE)
 SOURCE_BASE = re.compile(
     r"^\$_(GET|POST|REQUEST|COOKIE|FILES|SERVER)$"
-    r"|(^|\.)(query|params|body|headers|cookies|args|form|argv|QueryString|Form|Params|Cookies)$"
-    r"|^Request$")
+    r"|(^|\.)(query|params|body|headers|cookies|args|form|argv)$")
 IDENT = re.compile(r"\$?[A-Za-z_]\w*")
 ASSIGN = re.compile(  # a TypeScript type is skipped: let criteria: any = req.query.q
     r"((?:\$?[A-Za-z_]\w*\s*,\s*)*\$?[A-Za-z_]\w*)(?:\s*:\s*[\w.<>\[\]|? ]+?)?"
@@ -125,7 +135,6 @@ REQUEST_PARAMETER = re.compile(
     r"@(?:RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue)\b(?:\([^)]*\))?\s+"
     r"(?:final\s+)?[\w.<>\[\]?, ]+?\s+(\w+)\s*[,)]")
 INTERPOLATION = re.compile(r"\$\{([^}]*)\}|#\{([^}]*)\}|\{(\$[^}]*)\}|(\$[A-Za-z_]\w*)")
-CSHARP_HOLE = re.compile(r"\{([^}]*)\}")
 DART_NAME = re.compile(r"[A-Za-z_]\w*")
 DART_MAX_DEPTH = 8                   # ${ ... } holes nested deeper are read as plain words
 
@@ -133,7 +142,7 @@ DART_MAX_DEPTH = 8                   # ${ ... } holes nested deeper are read as 
 def code_only(text: str, language: str = "") -> str:
     """The line with the words of its string literals removed. A literal is text, not
     variables: ``out.print("Missing url parameter")`` mentions no variable ``url``. What a
-    string interpolates stays: "$name", "{$name}", `${name}`, "#{name}", C# $"{name}".
+    string interpolates stays: "$name", "{$name}", `${name}`, "#{name}".
     In Dart both quotes interpolate ('$name', "${expr}") unless the string is raw (r'...')."""
     if language == "dart":
         return _dart_code_only(text)
@@ -152,8 +161,6 @@ def code_only(text: str, language: str = "") -> str:
         if ch != "'":                               # single quotes interpolate nothing
             holes = [next(g for g in m.groups() if g is not None)
                      for m in INTERPOLATION.finditer(literal)]
-            if i > 0 and text[i - 1] == "$":        # C# interpolated string $"...{x}..."
-                holes += CSHARP_HOLE.findall(literal)
             out.append(" " + " ".join(holes) + " ")
         else:
             out.append(" ")
@@ -223,8 +230,17 @@ def _keywords(language: str) -> Set[str]:
     return LANGUAGE_KEYWORDS.get(language, KEYWORDS)
 
 
+def _language(sf: SourceFile) -> str:
+    """The language whose string syntax applies: Kotlin shares the Java rules, but its
+    string templates interpolate like Dart's ("$name", "${expr}")."""
+    return sf.language if sf.language == "kotlin" else sf.rule_language
+
+
 def _idents(text: str, language: str = "") -> Set[str]:
-    return {m.group(0) for m in IDENT.finditer(code_only(text, language))} - _keywords(language)
+    code = code_only(text, language)
+    if language == "kotlin":           # "...$name..." interpolates the variable name
+        code = code.replace("$", " ")
+    return {m.group(0) for m in IDENT.finditer(code)} - _keywords(language)
 
 
 def _sanitized(text: str, language: str) -> bool:
@@ -253,7 +269,7 @@ def tainted_names(sf: SourceFile, line: int, source: "re.Pattern[str]") -> Set[s
         if _sanitized(rhs, sf.rule_language):
             tainted.difference_update(names)      # re-assigned from a sanitized value
             continue
-        if source.search(rhs) or (_idents(rhs, sf.rule_language) & tainted):
+        if source.search(rhs) or (_idents(rhs, _language(sf)) & tainted):
             tainted.update(n for n in names if n and n not in _keywords(sf.rule_language))
     return tainted
 
@@ -268,7 +284,7 @@ def is_traced(sf: SourceFile, line: int) -> bool:
     stripped = strip_lookups(text)
     if source.search(stripped):
         return True
-    return bool(_idents(stripped, sf.rule_language) & tainted_names(sf, line, source))
+    return bool(_idents(stripped, _language(sf)) & tainted_names(sf, line, source))
 
 
 def apply(findings: Iterable[Finding], by_rel: Dict[str, SourceFile]) -> int:

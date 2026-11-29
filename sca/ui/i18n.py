@@ -349,6 +349,7 @@ AR = {
         "انتهى الفحص في %.1f ثانية: %d ملف، %d نتيجة",
     "What the scan did, step by step": "ماذا فعل الفحص، خطوة بخطوة",
     "Collecting the source files of %s": "جمع ملفات الكود المصدري في %s",
+    "Recognised: %s": "تم التعرّف على: %s",
     "Left out %d test files": "استُبعد %d ملف اختبار",
     "%d files, %d lines: %s": "%d ملف، %d سطر: %s",
     "%s: skipped - %s": "%s: تُخطّي - %s",
@@ -360,10 +361,6 @@ AR = {
     "looking for keys, passwords and tokens": "البحث عن المفاتيح وكلمات المرور والرموز",
     "checking every line against the active rules": "مطابقة كل سطر مع القواعد الفعّالة",
     "Python AST": "تحليل بايثون (AST)",
-    "C memory checks": "فحوص الذاكرة في C",
-    "following pointers and outside data through each C function":
-        "تتبّع المؤشرات والبيانات الخارجية داخل كل دالة C",
-    "no C or C++ files": "لا توجد ملفات C أو C++",
     "following user input through the Python code": "تتبّع مدخلات المستخدم داخل كود بايثون",
     "running the Bandit analyzer on the Python files": "تشغيل محلّل Bandit على ملفات بايثون",
     "running the external rule engine": "تشغيل محرّك القواعد الخارجي",
@@ -694,10 +691,10 @@ AR = {
     "Lines the rule must NOT match (one per line)":
         "أسطر يجب ألّا تطابقها القاعدة (سطر لكل مثال)",
     "Short description shown in the findings list.": "وصف قصير يظهر في قائمة النتائج.",
-    "The languages the rule applies to. 'any' means every file. TypeScript uses the "
-    "JavaScript rules, C++ the C rules, and Kotlin, Scala and Groovy the Java rules.":
-        "اللغات التي تنطبق عليها القاعدة. any تعني كل الملفات. TypeScript تستخدم قواعد "
-        "JavaScript، و C++ قواعد C، و Kotlin و Scala و Groovy قواعد Java.",
+    "The languages the rule applies to. 'any' means every file. TypeScript also uses the "
+    "JavaScript rules, and Kotlin the Java rules.":
+        "اللغات التي تنطبق عليها القاعدة. any تعني كل الملفات. TypeScript تستخدم أيضاً قواعد "
+        "JavaScript، و Kotlin قواعد Java.",
     "The kind of weakness as a CWE number, for example CWE-89 for SQL injection. It decides "
     "the explanation, the fix text and the OWASP category shown with the finding.":
         "نوع الثغرة برقم CWE، مثل CWE-89 لحقن SQL. منه يؤخذ الشرح ونص الإصلاح وفئة OWASP "
@@ -791,9 +788,9 @@ AR = {
     "Written by you in the Rules tab or in a YAML file.":
         "كتبتَها أنت في تبويب القواعد أو في ملف YAML.",
     "An empty rule to start from": "قاعدة فارغة تبدأ منها",
-    "Seven diagrams explain the project from the general picture to the details. Each one "
+    "The diagrams explain the project from the general picture to the details. Each one "
     "starts with what it means.":
-        "سبعة مخططات تشرح المشروع من الصورة العامة إلى التفاصيل. بعد كل مخطط شرح معناه.",
+        "المخططات تشرح المشروع من الصورة العامة إلى التفاصيل. بعد كل مخطط شرح معناه.",
     "Show each diagram in both languages": "اعرض كل مخطط باللغتين",
     "Everything the dashboard does can also be done from a terminal, in the project folder.":
         "كل ما تفعله الواجهة يمكن فعله من الطرفية أيضاً، داخل مجلد المشروع.",
@@ -984,6 +981,8 @@ AR = {
         "أسماء الأصناف والدوال لا النصوص: العناوين والمفاتيح تبقى مقروءة في الحالتين.",
     "The app talks to %s services: %s.": "يتصل التطبيق بـ %s من الخدمات: %s.",
     # what to do with a key (inventory.ADVICE)
+    "An AI provider key lets anyone send model requests billed to the owner and read what the account stores (files, assistants, fine-tunes, indexes, traces): revoke it, set a spending limit, and call the model from your server.":
+        "مفتاح مزوّد الذكاء الاصطناعي يتيح لأي شخص إرسال طلبات للنماذج على حساب صاحبه وقراءة ما يخزّنه الحساب (الملفات والمساعدين والنماذج المخصصة والفهارس والسجلات): ألغِه، وضع حداً للإنفاق، واستدعِ النموذج من خادمك.",
     "Revoke this key and issue a new one; keep it on a server that the app calls, never in "
     "the app.":
         "ألغِ هذا المفتاح وأصدر غيره، واحفظه على خادم يستدعيه التطبيق، لا داخل التطبيق.",

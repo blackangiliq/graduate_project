@@ -189,10 +189,8 @@ class Corpus:
 # ----------------------------------------------------------------- DevSkim
 DEVSKIM_LANG = {
     "javascript": "javascript", "javascriptreact": "javascript", "typescript": "javascript",
-    "typescriptreact": "javascript", "c": "c", "cpp": "c", "csharp": "csharp",
-    "razor": "csharp", "python": "python", "php": "php", "java": "java", "ruby": "ruby",
-    "go": "go", "rust": "rust", "swift": "swift", "powershell": "powershell", "sql": "sql",
-    "shellscript": "shell", "yaml": "config", "json": "config", "xml": "config",
+    "typescriptreact": "javascript", "python": "python", "php": "php", "java": "java",
+    "kotlin": "kotlin", "yaml": "config", "json": "config", "xml": "config",
     ".config": "config", "dotenv": "config", "dockerfile": "config",
     "pip-requirements": "config", "pip-config": "config", "html": "html",
 }

@@ -122,8 +122,8 @@ def _rule_fields(prefix: str, suffix: str, values: Dict[str, Any], t: Callable[[
     c1.multiselect(t("Languages"), rulebook.LANGUAGES, default=values.get("languages") or [],
                    key=prefix + "languages" + suffix,
                    help=t("The languages the rule applies to. 'any' means every file. "
-                          "TypeScript uses the JavaScript rules, C++ the C rules, and "
-                          "Kotlin, Scala and Groovy the Java rules."))
+                          "TypeScript also uses the JavaScript rules, and Kotlin the Java "
+                          "rules."))
     c2.text_input(t("Weakness (CWE)"), value=values.get("cwe", ""), key=prefix + "cwe" + suffix,
                   help=t("The kind of weakness as a CWE number, for example CWE-89 for SQL "
                          "injection. It decides the explanation, the fix text and the "

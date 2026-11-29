@@ -129,7 +129,7 @@ def render(t: Callable[[str], str], lang: str, wide: Dict) -> None:
         _flutter(t, index, wide)
 
     with diagrams:
-        st.caption(t("Seven diagrams explain the project from the general picture to the "
+        st.caption(t("The diagrams explain the project from the general picture to the "
                      "details. Each one starts with what it means."))
         both = st.checkbox(t("Show each diagram in both languages"), key="guide_both")
         for item in texts.DIAGRAMS:

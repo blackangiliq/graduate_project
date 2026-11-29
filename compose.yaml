@@ -15,6 +15,8 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=512m
     environment:
+      # the names a browser may use to reach the web interface (Host header check)
+      SCA_PUBLIC_HOST: ${SCA_BROWSER_HOST:-localhost},127.0.0.1
       STREAMLIT_BROWSER_SERVER_ADDRESS: ${SCA_BROWSER_HOST:-localhost}
     ports:
       - "127.0.0.1:${SCA_HOST_PORT:-8501}:8501"

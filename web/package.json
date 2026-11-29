@@ -1,0 +1,21 @@
+{
+  "name": "sca-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Web interface of the Secure Code Analyzer (built into sca/web/static).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "5.0.2",
+    "typescript": "5.9.2",
+    "vite": "7.1.5"
+  }
+}

@@ -6,7 +6,14 @@ with `pubspec.yaml`, `android/`, `ios/`) and the **built app package** (`.apk`, 
 in Python, without installing or running it. The separate [Runtime analysis](DYNAMIC_ANALYSIS.md)
 tab can install and record an application on a configured Android lab.
 
-> Current evidence behavior (2026-11-27): dashboard previews, inventories, downloads and
+Android is one of the two focuses of the analyzer (the other is the popular web stacks):
+Java and Kotlin sources get the Java rules, and Kotlin files also the Kotlin rules of
+`sca/rules/kotlin.yaml` (Android and Ktor). The project's stack (Android, Kotlin, Flutter,
+an app package ...) is recognised before a scan (`sca/stack.py`). The default interface is
+the web interface (`python -m sca ui`, section 8); the Streamlit dashboard is still
+available as `python -m sca ui --classic`.
+
+> Current evidence behavior (2026-11-27): interface previews, inventories, downloads and
 > local evidence archives retain complete original values. References below to masked values
 > describe the analysis/AI and CLI representations. Literal templates, source locations,
 > SDK configuration candidates and native extraction limits are documented in the
@@ -132,14 +139,14 @@ decoders work within budgets (bytes of string data decoded, names and URIs exami
 crafted package with overlapping or oversized tables cannot make them run for long. Unicode
 bidirectional control characters that come from an app are removed from every output
 (findings, facts, reports and the terminal), so they cannot reorder what a reader sees. In
-the dashboard, app texts shown as Markdown (alerts, labels) get an invisible WORD JOINER, so
+the classic dashboard, app texts shown as Markdown (alerts, labels) get an invisible WORD JOINER, so
 that an address or an e-mail in them does not become a link.
 
 ## 3. The structural checks
 
 52 checks, all in `sca/flutter/checks.py` (engine `flutter`); none of them is duplicated as
-a regular-expression rule. The dashboard's Guide tab shows the same table, generated from
-the code.
+a regular-expression rule. The Guide page of the interface (the Guide tab of the classic
+dashboard) shows the same table, generated from the code.
 
 | Check | What it reports | CWE | Severity / confidence | Area | Applies to |
 |---|---|---|---|---|---|
@@ -282,7 +289,7 @@ CWEs outside the table get no mobile class (for example CWE-470 of DART-CODE-002
 | M10 Insufficient Cryptography | MASVS-CRYPTO | 327, 338 |
 
 Folded ids take the class of the id they fold into (for example CWE-326, CWE-328 and
-CWE-1204 count as CWE-327). The HTML, PDF and SARIF reports and the dashboard show these
+CWE-1204 count as CWE-327). The HTML, PDF and SARIF reports and the interface show these
 classes and count findings per risk.
 
 ## 5. Build modes: what each build shows and what it hides
@@ -404,7 +411,7 @@ row with all its places, and several keys on one line are separate rows. The fil
 finding FLUTTER-APP-006 (a `.env` file bundled in the app) is not a key: the values of the
 file are listed as `.env` entries and as keys of their own. A key whose finding a reviewer
 dismissed, now or in an earlier review, is left out of the key list, the counts and the
-alerts; the dashboard refreshes the inventory after a review. Each row has the type, the
+alerts; the interface refreshes the inventory after a review. Each row has the type, the
 service, the masked value, the severity (that of the rule that found the key), whether the
 key is public by design (a Firebase configuration API key, a Stripe `pk_` key, a Mapbox
 `pk.` token, a Supabase anon key; a Firebase API key that also appears outside the Firebase
@@ -418,15 +425,16 @@ signing passwords out of the code. For a JSON Web Token the claims `iss`, `role`
 checks and the pattern rules that report credentials, drop the lines that contain a
 suppression marker (`nosec`, `nosemgrep`, `sca:ignore`; the structural checks' keys
 included) and mask as a scan does, so their key list matches that of a full
-scan. Reviews stored in the dashboard (dismissed findings) apply only to scans, not to these
+scan. Reviews stored in the interface (dismissed findings) apply only to scans, not to these
 commands.
 
 For the inventory the secrets engine got three more key formats: Slack webhook URL
 (SECRET-SLACK-002), Discord webhook URL (SECRET-DISCORD-001) and Telegram bot token
 (SECRET-TELEGRAM-001). Only the token part is masked, so the address stays readable, also
 when the URL is assigned to a variable named like `slackToken`; for a Slack webhook the
-token is the last path segment, also in a Slack Workflow URL. The engine now has 11 built-in
-formats. A Microsoft Teams webhook URL is reported by the imported Gitleaks rule with only
+token is the last path segment, also in a Slack Workflow URL. The engine now has 12 built-in
+formats (with the database password passed to `mysqli_connect` or `new PDO`,
+SECRET-DBCONNECT-001). A Microsoft Teams webhook URL is reported by the imported Gitleaks rule with only
 its token part as the secret (service Microsoft Teams, webhook advice), and the imported
 base64 JSON Web Token rule masks the whole token.
 
@@ -446,6 +454,60 @@ paths, values that are public by design (`pk_live_`, `pk_test_`, `pk.eyJ...`, `a
 known key format already reports (a quoted Stripe key) is reported once; for keys and tokens (not passwords) so are words joined by
 `_`, `-`, `:` or `.` (`CACHE_KEY=homepage_products_v2`, `X-Shop-Api-Key`). A key needs 12
 characters and entropy 3.0, a password 6 characters.
+
+**Keys of AI providers.** 15 built-in secret rules (`sca/rules/ai_keys.yaml`) find the keys
+of Groq (`gsk_`), xAI/Grok (`xai-`), OpenRouter (`sk-or-v1-`), Replicate (`r8_`), Fireworks
+(`fw_`), ElevenLabs (`sk_` + 48 hex), LangSmith (`lsv2_`), Pinecone (`pcsk_`) and Together AI
+(`tgp_v1_`), and, only when the value is assigned to a name that contains the provider's
+name, the keys of DeepSeek, Mistral, Azure OpenAI, OpenAI (`sk-`), Deepgram/AssemblyAI and
+Together AI (64 hex). OpenAI, Anthropic, Cohere, Hugging Face and Perplexity keys come from
+the imported Gitleaks rules, and Google Gemini keys are the `AIza` keys of the secrets
+engine. The inventory names these services and gives their keys the advice for AI keys:
+revoke the key, set a spending limit, call the model from a server. They are found wherever
+an app keeps them: `tests/test_mobile_keys.py` builds an APK with fake keys in the compiled
+Dart strings (`libapp.so`), the DEX strings, the string resources, an asset and a bundled
+`.env`, and checks that each one is found once, named with its service, masked and given a
+danger.
+
+**Danger, damage and live test.** In the web interface every key also has a danger and,
+when you ask for it, a live test (`sca/keyrisk.py`; [ARCHITECTURE.md](ARCHITECTURE.md)
+section 4.7). The **APIs & keys** tab shows summary cards (keys, dangerous keys, keys that
+still work or not tested yet, addresses) and a keys table: Key, Service with its category,
+**Detected by** (every rule that reported the key, as links to the rule), Where, **Danger**
+(score out of 10, level, kinds of damage) and **Live test** (status and time). A row opens
+to show what an attacker can do, every kind of damage, why this danger, what to do, and the
+live result with the account facts the provider returned and the evidence.
+
+- **Test all N keys** (after a consent dialog; off in hosted mode) gives every key that was
+  not dismissed a result. 33 of the 44 providers in the catalog (18 AI providers) have a
+  read-only request to the provider's own HTTPS address: a model list, the account, the
+  balance or the token status (OpenAI, Anthropic, Groq, xAI, OpenRouter, DeepSeek, Mistral,
+  Cohere, Hugging Face, Replicate, Together AI, Fireworks, ElevenLabs, LangSmith, Pinecone,
+  Google incl. Gemini, GitHub, GitLab, Slack, npm, DigitalOcean, Cloudflare, Postman, Notion,
+  Airtable, Heroku, Stripe, Square, Telegram, Discord, SendGrid, Mailgun, Mapbox). An AWS
+  access key is checked with STS `GetCallerIdentity` when its secret key is found next to
+  it. Requests never follow a redirect, time out after 15 s, and the key is removed from
+  everything that is kept. Keys that no request can test (passwords, private keys, webhooks,
+  because a test would post a message, Twilio or PayPal keys without their pair, a Supabase
+  `service_role` token, an FCM legacy key) are assessed from what and where they are.
+- The danger (0-10; critical from 9, high from 7, medium from 4.5, low from 2, else info)
+  combines the severity, what a working key of that provider allows, where the key is
+  (inside an app package anyone can extract it; only in test code; public by design; a
+  known public test key; an expired JWT; a `service_role` token) and the live result (works:
+  up to critical; restricted; rejected: low). The kinds of damage are costs, data, changes,
+  account, messages, money, code (supply chain), infrastructure, identity, privacy and quota.
+- The same button checks every Firebase resource the inventory found (the Realtime
+  Database, a Storage bucket or object, a Firestore document or collection) with an
+  anonymous, read-only request. The table **Backend access without signing in (Firebase)**
+  shows the resource, its address, Authentication (*None (open)*: the data answers without
+  signing in, danger critical; *Required*: protected, danger low), the Danger and the Live
+  test, with the full evidence in each row; each resource also has its own **Check** button.
+  Every check only reads: nothing is written, changed or deleted.
+- The results are kept with the scan (`ScanResult.key_checks`) and in the history, so they
+  are shown again after a reload, and they go into the reports (HTML and PDF columns Danger,
+  Damage and Live test; `key_checks` in the JSON report).
+
+![Keys: from a string in the app to a kept danger score](images/keys.png)
 
 **Service identifiers.** Firebase app ID, sender ID, project ID, storage bucket, database URL
 and auth domain; Google OAuth client ID; AdMob app and ad unit IDs; Facebook app ID and
@@ -469,7 +531,7 @@ whole only in `libapp.so`: in the API probe the release build lists 10 keys, the
 Obfuscation renames classes and functions, not texts, and does not change the inventory
 (section 9).
 
-## 8. Command line and dashboard
+## 8. Command line and interface
 
 - `python -m sca scan PATH` takes a folder, a file or an app package. `--no-flutter` turns
   the structural checks off; for a source project it also leaves out the app facts and the
@@ -487,7 +549,27 @@ Obfuscation renames classes and functions, not texts, and does not change the in
   before or after the action and the path (`flutter decode app.apk --out decoded` and
   `flutter --out decoded decode app.apk` are the same). Package sizes are given in decimal
   units (1 MB = 1,000,000 bytes), as in the evaluation tables.
-- The **Scan input** tab accepts a file, a local directory, or uploads. Select the directory
+- The web interface (`python -m sca ui`, <http://127.0.0.1:8765>): on **New scan**, type a
+  path, choose a **Folder…** or an **App file…**, press **Upload**, or drop an APK, AAB or
+  project ZIP on the page; several APKs dropped or uploaded together are read as one split
+  app, and a local `base.apk` offers to include the parts next to it. The recognised stack
+  (Android, Kotlin, Flutter, an app package ...) is shown before the scan. **Flutter /
+  Android checks** and **Decompile and verify app files (jadx, apksigner)** are in the
+  **Scan settings** panel. The result has an **App** tab (the app facts), an **APIs & keys**
+  tab (the inventory: summary cards, warnings, the keys table with the rules that detected
+  each key, its danger and its live test, the Firebase resources table, addresses, servers,
+  network calls and configuration, each place opening its file and line; a download
+  button; and the opt-in **Test all N keys** button, section 7, see also
+  [GOOGLE_KEY_VERIFICATION.md](GOOGLE_KEY_VERIFICATION.md) and
+  [FIREBASE_ACCESS_CHECK.md](FIREBASE_ACCESS_CHECK.md)), a **Decoded files** tab for an app
+  package, a **Runtime** tab, and the OWASP Mobile Top 10 categories on the **Overview**.
+  The **Guide** page has the **Flutter and APK** page with the checks and rules tables.
+
+  | | |
+  |---|---|
+  | **App** - the facts of an app | **APIs & keys** - keys with their danger and live test |
+  | ![App facts](images/ui-app.png) | ![APIs and keys](images/ui-keys.png) |
+- In the classic dashboard (`python -m sca ui --classic`), the **Scan input** tab accepts a file, a local directory, or uploads. Select the directory
   containing the base APK and its companion APKs, or upload the files together. Selecting
   a local base APK shows the adjacent files and a checkbox to include them. **Flutter sample** in **Samples** selects
   `samples/flutter_vulnerable_app`. **Flutter / Android checks** and **Decompile and verify
@@ -505,9 +587,11 @@ Obfuscation renames classes and functions, not texts, and does not change the in
   A call opens at the invocation. When its target was recorded on a different line, both
   locations are available. A line in a binary strings view refers to the extracted list.
 - Reports: the HTML report has an *APIs and keys* section (summary line, alerts, tables,
-  and a note when a list was cut), the PDF report the same as text, SARIF the summary, the
+  and a note when a list was cut; after key tests the key table also has the columns
+  Danger, Damage and Live test), the PDF report the same as text, SARIF the summary, the
   alerts and the `truncated` counts in `run.properties.apiInventory`, and the JSON report
-  the whole inventory in `app.apis`.
+  the whole inventory in `app.apis` and the kept key and resource test results in
+  `key_checks`.
 
 ## 9. Evaluation
 
@@ -627,5 +711,9 @@ the built packages. `tests/test_flutter_inventory.py` scans the API probe packag
 - Each list keeps at most 300 rows and the alerts at most 80; the rest is counted in
   `truncated`. Each item keeps at most 20 places; all its places are counted in its
   `count`.
-- Nothing is checked over the network: whether a Firebase database or a storage bucket is
-  really public, or whether a key still works, is not tested. The alerts say what to check.
+- The scan checks nothing over the network: whether a Firebase database or a storage
+  bucket is really public, or whether a key still works, is tested only when you press
+  **Test all N keys** in the web interface and confirm the consent dialog (section 7). A
+  denied request does not prove that a key or a database is safe everywhere, and the danger
+  of a key is this tool's estimate, not a measured loss. The live checks were tested only
+  against stubs, not against the real providers.

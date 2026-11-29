@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="721" viewBox="0 0 1400 721" lang="en">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker><style>text{font-family:'Segoe UI', 'Noto Sans Arabic', 'Noto Sans', Tahoma, Arial, sans-serif} .title{font-size:26px;font-weight:700;fill:#111827;text-anchor:middle} .head{font-size:17px;font-weight:700;text-anchor:middle} .line{font-size:14.5px;fill:#1f2937} .arrow{fill:none;stroke:#64748b;stroke-width:2.2;marker-end:url(#tip)}</style></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<path d="M700.0 249 C 700.0 270, 700.0 270, 700.0 287" class="arrow"/>
+<path d="M700.0 401 C 700.0 422, 364.5 422, 364.5 439" class="arrow"/>
+<path d="M700.0 401 C 700.0 422, 1035.5 422, 1035.5 439" class="arrow"/>
+<path d="M364.5 531 C 364.5 552, 700.0 552, 700.0 569" class="arrow"/>
+<path d="M1035.5 531 C 1035.5 552, 700.0 552, 700.0 569" class="arrow"/>
+<text x="700" y="72" class="title">Taint analysis: does user input reach a dangerous call?</text>
+<rect x="40.0" y="98" width="1320.0" height="149" rx="14" fill="#e8f1fd" stroke="#2563eb" stroke-width="2"/>
+<text x="700.0" y="135" class="head" fill="#1d4ed8">Source: outside data</text>
+<text x="56.0" y="164" class="line" text-anchor="start">• req.query / req.body (Express)</text>
+<text x="56.0" y="186" class="line" text-anchor="start">• searchParams, context.query (Next.js)</text>
+<text x="56.0" y="207" class="line" text-anchor="start">• $request-&gt;input(), $_GET (Laravel, PHP)</text>
+<text x="56.0" y="229" class="line" text-anchor="start">• getStringExtra, intent.data, call.parameters (Android, Ktor)</text>
+<rect x="40.0" y="293" width="1320.0" height="106" rx="14" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+<text x="700.0" y="330" class="head" fill="#111827">Propagation</text>
+<text x="56.0" y="359" class="line" text-anchor="start">• assignments, string templates (&quot;$x&quot;, `${x}`), concatenation</text>
+<text x="56.0" y="381" class="line" text-anchor="start">• Python: across functions (AST summaries)</text>
+<rect x="40.0" y="445" width="649.0" height="84" rx="14" fill="#ecfdf3" stroke="#16a34a" stroke-width="2"/>
+<text x="364.5" y="482" class="head" fill="#15803d">Sanitizer</text>
+<text x="56.0" y="511" class="line" text-anchor="start">• intval, escapeshellarg, parameters (?), toIntOrNull ...</text>
+<rect x="711.0" y="445" width="649.0" height="84" rx="14" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="1035.5" y="482" class="head" fill="#b91c1c">No sanitizer</text>
+<text x="727.0" y="511" class="line" text-anchor="start">• the value stays tainted</text>
+<rect x="40.0" y="575" width="1320.0" height="106" rx="14" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="700.0" y="612" class="head" fill="#b91c1c">Sink: dangerous call</text>
+<text x="56.0" y="642" class="line" text-anchor="start">• SQL, shell, file path, redirect, HTML, WebView.loadUrl</text>
+<text x="56.0" y="663" class="line" text-anchor="start">• traced: the finding can be confirmed</text>
+</svg>

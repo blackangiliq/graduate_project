@@ -191,20 +191,22 @@ The measurement shows how quiet the rules are on mature code, not how much they 
 ```yaml
 """ + rulebook.TEMPLATE + """```
 
-## In the dashboard
+## In the web interface
 
-Rules tab → **Browse and edit**: filter by origin, language, weakness and state; choose a
-rule to see every field, switch it off or on, edit it, or restore the original.
+Rules page → **library**: filter by origin, language, weakness and state; choose a rule to
+see every field, switch it off or on, edit it (your change can be undone), or delete your own.
 
-![Editing a rule](images/ui-rule-edit.png)
+![The rule library and editor](images/ui-rules.png)
 
-Rules tab → **New rule**: fill in the form, press *Check the rule*, then *Save the rule*.
+Rules page → **New rule**: the guided five-step editor — what to find, the pattern (a
+coloured field that explains every part, with snippet buttons and "build from an example"),
+examples that are tested as you type, the text the user reads, then the full check and save.
 
-![New rule](images/ui-rule-new.png)
+![A new rule](images/ui-rule-new.png)
 
-Rules tab → **Try an expression**: paste code and see which lines an expression marks.
+The examples are run live against the pattern, and the rule can be tried on the open scan.
 
-![Try an expression](images/ui-rule-try.png)
+![Trying a rule on examples](images/ui-rule-try.png)
 
 ## On the command line
 
@@ -280,11 +282,12 @@ Rules tab → **Try an expression**: paste code and see which lines an expressio
 """ + texts.RULE_GUIDE_AR.replace("\n#### ", "\n## ") + """
 ## من الواجهة
 
-- تبويب القواعد ← **تصفّح وتعديل**: فلتر حسب المصدر واللغة والثغرة والحالة، ثم اختر قاعدة
-  لترى كل حقولها وتعطّلها أو تفعّلها أو تعدّلها أو تسترجع أصلها.
-- تبويب القواعد ← **قاعدة جديدة**: املأ النموذج واضغط *افحص القاعدة* ثم *احفظ القاعدة*.
-- تبويب القواعد ← **تجربة تعبير**: الصق كوداً وشاهد أي الأسطر يعلّمها التعبير.
-- تبويب القواعد ← **استيراد وتصدير**: انقل قواعدك بين الحواسيب بملف YAML.
+- صفحة القواعد ← **المكتبة**: فلتر حسب المصدر واللغة والثغرة والحالة، ثم اختر قاعدة لترى
+  كل حقولها وتعطّلها أو تفعّلها أو تعدّلها (يمكن التراجع) أو تحذف قواعدك.
+- صفحة القواعد ← **قاعدة جديدة**: المحرّر الموجَّه في خمس خطوات — ماذا تجد، النمط (حقل ملوّن
+  يشرح كل جزء مع أزرار إدراج و«ابنِ من مثال»)، أمثلة تُختبر أثناء الكتابة، النص الذي يقرؤه
+  المستخدم، ثم الفحص الكامل والحفظ. وتُختبر الأمثلة حياً ويمكن تجربة القاعدة على الفحص المفتوح.
+- نافذة **مساعدة التعابير النمطية**: كل صيغة التعابير النمطية وأمثلتها وأنماط جاهزة.
 
 ## من سطر الأوامر
 
@@ -297,17 +300,18 @@ Rules tab → **Try an expression**: paste code and see which lines an expressio
 
 def diagrams_md() -> str:
     parts = ["# The diagrams, explained\n",
-             "Seven diagrams explain the project from the general picture to the details. "
+             "These %d diagrams explain the project from the general picture to the details. "
              "Each has an English and an Arabic version (`docs/images/<name>.png` and "
-             "`<name>.ar.png`), rendered from the Mermaid sources in `docs/diagrams/`. The "
-             "same explanations are shown in the Guide tab of the dashboard. The Arabic "
+             "`<name>.ar.png`, with the SVG files `<name>.svg` and `<name>.ar.svg`), drawn by "
+             "`tools/build_diagrams.py` (see [diagrams/README.md](diagrams/README.md)). The "
+             "same explanations are shown on the Guide page of the web interface. The Arabic "
              "walk-through with a worked numeric example is in "
-             "[DIAGRAMS_AR.md](DIAGRAMS_AR.md).\n"]
+             "[DIAGRAMS_AR.md](DIAGRAMS_AR.md).\n" % len(texts.DIAGRAMS)]
     for item in texts.DIAGRAMS:
         parts += ["## %s\n" % item["title_en"], item["text_en"] + "\n",
                   "![%s](images/%s.png)\n" % (item["title_en"], item["name"]),
-                  "Arabic version: [images/%s.ar.png](images/%s.ar.png) · source: "
-                  "[diagrams/%s.mmd](diagrams/%s.mmd)\n" % ((item["name"],) * 4)]
+                  "Arabic version: [images/%s.ar.png](images/%s.ar.png) · SVG: "
+                  "[images/%s.svg](images/%s.svg)\n" % ((item["name"],) * 4)]
     return "\n".join(parts)
 
 

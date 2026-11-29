@@ -7,37 +7,31 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator, List, Optional, Tuple
 
+# The platform analyses web and Android stacks: JavaScript and TypeScript (Node.js, Express,
+# Next.js, React, Vue), Python, PHP (Laravel), Java, Kotlin and Dart (Flutter), with their
+# configuration, templates and Android files.
 LANG_BY_EXT = {
     ".py": "python", ".pyw": "python",
     ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
-    ".ts": "typescript", ".tsx": "typescript",
+    ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript",
     ".php": "php", ".phtml": "php",
     ".java": "java",
-    ".c": "c", ".h": "c",
-    ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp", ".hpp": "cpp",
-    ".cs": "csharp",
-    ".go": "go",
-    ".rb": "ruby", ".erb": "ruby", ".rake": "ruby",
-    ".kt": "kotlin", ".kts": "kotlin", ".scala": "scala", ".groovy": "groovy",
-    ".swift": "swift", ".rs": "rust", ".dart": "dart",
-    ".pl": "perl", ".pm": "perl", ".lua": "lua", ".ex": "elixir", ".exs": "elixir",
-    ".ps1": "powershell", ".psm1": "powershell", ".sql": "sql",
+    ".kt": "kotlin", ".kts": "kotlin",
+    ".dart": "dart",
     ".vue": "javascript", ".svelte": "javascript",
-    ".sh": "shell", ".bash": "shell", ".zsh": "shell",
     ".html": "html", ".htm": "html",
     ".yml": "config", ".yaml": "config", ".json": "config", ".ini": "config",
     ".cfg": "config", ".conf": "config", ".toml": "config", ".xml": "config",
     ".properties": "config", ".env": "config", ".config": "config",
     ".key": "config", ".pem": "config",              # read by the secrets engine
     ".gradle": "config", ".plist": "config",         # Android build files, iOS Info.plist
+    # deploy scripts and database dumps: read for keys and passwords only (no code rules)
+    ".sh": "data", ".bash": "data", ".zsh": "data", ".sql": "data",
     # server pages and templates, checked with the rules of the language they embed
     ".jsp": "java", ".jspf": "java", ".jspx": "java", ".ejs": "javascript",
-    ".aspx": "csharp", ".ascx": "csharp", ".master": "csharp", ".ashx": "csharp",
-    ".asmx": "csharp", ".cshtml": "csharp", ".razor": "csharp",
 }
 # Pages and templates can hold inline <script> code, so the JavaScript rules apply as well.
-PAGE_EXTS = {".php", ".phtml", ".erb", ".jsp", ".jspf", ".jspx", ".aspx", ".ascx", ".master",
-             ".cshtml", ".razor", ".html", ".htm"}
+PAGE_EXTS = {".php", ".phtml", ".jsp", ".jspf", ".jspx", ".html", ".htm"}
 # Well-known third-party JavaScript libraries copied into a project: they are not the
 # project's code, and their internals (innerHTML, eval, "token" names) flood a report.
 VENDORED_JS = re.compile(                 # jquery-3.6.0.js, chart.js; not chartUtils.js
@@ -54,14 +48,11 @@ LANG_BY_NAME = {".env": "config", "dockerfile": "config", "pubspec.lock": "confi
 GENERATED_DART = (".g.dart", ".freezed.dart", ".mocks.dart", ".gr.dart")
 
 # Languages that share rules with another language.
-# Kotlin, Scala and Groovy call the same JVM APIs, so the Java API rules apply to them.
-RULE_LANGUAGE = {"typescript": "javascript", "cpp": "c", "kotlin": "java", "scala": "java",
-                 "groovy": "java"}
+# Kotlin calls the same JVM and Android APIs as Java, so the Java rules apply to it too.
+RULE_LANGUAGE = {"typescript": "javascript", "kotlin": "java"}
 
-# Languages that hold program logic (everything except configuration and markup).
-CODE_LANGUAGES = ["python", "javascript", "typescript", "php", "java", "kotlin", "scala",
-                  "groovy", "c", "cpp", "csharp", "go", "ruby", "rust", "swift", "dart",
-                  "shell", "powershell", "perl", "lua", "elixir", "sql"]
+# Languages that hold program logic (everything except configuration, markup and data).
+CODE_LANGUAGES = ["python", "javascript", "typescript", "php", "java", "kotlin", "dart"]
 
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", "venv", ".venv", "env", "__pycache__",
@@ -89,16 +80,11 @@ def is_test_path(rel: str) -> bool:
 
 
 COMMENT_PREFIXES = {
-    "python": ("#",), "shell": ("#",), "config": ("#", ";", "//", "<!--"), "ruby": ("#",),
+    "python": ("#",), "config": ("#", ";", "//", "<!--"),
     "php": ("//", "#", "*", "/*"),
     "javascript": ("//", "*", "/*"), "typescript": ("//", "*", "/*"),
-    "java": ("//", "*", "/*"), "c": ("//", "*", "/*"), "cpp": ("//", "*", "/*"),
-    "csharp": ("//", "*", "/*"), "go": ("//", "*", "/*"),
-    "html": ("<!--",),
-    "kotlin": ("//", "*", "/*"), "scala": ("//", "*", "/*"), "groovy": ("//", "*", "/*"),
-    "swift": ("//", "*", "/*"), "rust": ("//", "*", "/*"), "dart": ("//", "*", "/*"),
-    "perl": ("#",), "powershell": ("#",), "elixir": ("#",),
-    "lua": ("--",), "sql": ("--",),
+    "java": ("//", "*", "/*"), "kotlin": ("//", "*", "/*"), "dart": ("//", "*", "/*"),
+    "html": ("<!--",), "data": ("#",),
 }
 
 
@@ -152,12 +138,20 @@ class SourceFile:
         return RULE_LANGUAGE.get(self.language, self.language)
 
     @property
+    def is_page(self) -> bool:
+        """A page or template (PHP, JSP, HTML) that can hold inline <script> code."""
+        return self.rule_language != "javascript" and self.path.suffix.lower() in PAGE_EXTS
+
+    @property
     def rule_languages(self) -> Tuple[str, ...]:
-        """The rule sets that apply: the file's own, plus JavaScript for a page or template
-        (PHP, ERB, JSP, ASP.NET, HTML) that can hold inline <script> code."""
-        if self.rule_language != "javascript" and self.path.suffix.lower() in PAGE_EXTS:
-            return (self.rule_language, "javascript")
-        return (self.rule_language,)
+        """The rule sets that apply: the shared set of the language (Java for Kotlin,
+        JavaScript for TypeScript), the language's own set, and JavaScript for a page."""
+        languages = [self.rule_language]
+        if self.language != self.rule_language:
+            languages.append(self.language)
+        if self.is_page:
+            languages.append("javascript")
+        return tuple(languages)
 
     def line_text(self, line: int) -> str:
         if 1 <= line <= len(self.lines):
@@ -181,7 +175,7 @@ def rule_extensions(languages: List[str]) -> Tuple[List[str], List[str]]:
     if "any" in languages:
         return ["*"], []
     files = sorted(ext for ext, language in LANG_BY_EXT.items()
-                   if RULE_LANGUAGE.get(language, language) in languages)
+                   if language in languages or RULE_LANGUAGE.get(language) in languages)
     pages = sorted(ext for ext in PAGE_EXTS if "javascript" in languages and ext not in files)
     return files, pages
 

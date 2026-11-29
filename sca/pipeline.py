@@ -3,7 +3,7 @@
     1. walk      collect source files from the chosen folder, or decode the chosen app
                  package (.apk, .aab, ...) into virtual files; find a Flutter/Android project
     2. detect    static engines: secrets, pattern rules (built-in + learned), Python AST,
-                 C memory checks, Flutter/Android checks, Bandit, Opengrep/Semgrep, Gitleaks
+                 Flutter/Android checks, Bandit, Opengrep/Semgrep, Gitleaks
     3. refine    rule track record (reviewer feedback), app context, taint-lite tracing
     4. merge     remove duplicates, combine confidences, attach CWE/OWASP knowledge (and the
                  OWASP Mobile/MASVS class for apps), re-apply earlier reviewer verdicts
@@ -28,10 +28,11 @@ from . import flutter, merge, scoring, sourcearchive, splitinput
 from .ai import llm as llm_module
 from .ai.classifier import get_classifier
 from .ai.providers import LLMConfig, make_client
-from .engines import c_memory, external, python_ast, rules_engine, secrets, taint_lite
+from .engines import external, python_ast, rules_engine, secrets, taint_lite
 from .flutter.context import AI_ORIGINS, KLOC_ORIGINS, RULES_ORIGINS, SECRETS_ORIGINS
 from .learn import feedback as feedback_module
 from .models import Finding, ScanResult, SEVERITY_RANK
+from .stack import detect as detect_stack
 from .storage import Storage
 from .walker import SourceFile, is_test_path, mask_secret, strip_bidi, walk_project
 
@@ -64,8 +65,6 @@ ENGINE_TEXT = {
     "secrets": ("Secrets", "looking for keys, passwords and tokens"),
     "rules": ("Pattern rules", "checking every line against the active rules"),
     "ast": ("Python AST", "following user input through the Python code"),
-    "c-memory": ("C memory checks", "following pointers and outside data through each C "
-                                    "function"),
     "bandit": ("Bandit", "running the Bandit analyzer on the Python files"),
     "semgrep": ("Opengrep/Semgrep", "running the external rule engine"),
     "gitleaks": ("Gitleaks", "searching the files for leaked credentials"),
@@ -84,7 +83,6 @@ class ScanOptions:
     use_semgrep: bool = True          # runs only if opengrep/semgrep is installed
     use_gitleaks: bool = True         # runs only if gitleaks is installed
     use_taint_lite: bool = True
-    use_c_memory: bool = True         # C/C++ memory-safety checks (c_memory engine)
     use_flutter: bool = True          # Flutter/Android checks: manifest, signing, build, packages
     apk_tools: bool = False           # app packages: also use installed jadx and apksigner
     semgrep_config: str = "auto"
@@ -186,6 +184,14 @@ def _scan_project(root: Path, target: Path, options: ScanOptions, progress: Prog
         files = list(walk_project(str(root), options.exclude_dirs))
         if root != target and not files:
             raise sourcearchive.ArchiveError("The source ZIP contains no readable source files.")
+    # what the target holds (manifests and file names only), shown before the engines run
+    try:
+        result.stack = detect_stack(str(root))
+    except Exception:  # recognition is a convenience; the scan goes on without it
+        result.stack = {}
+    if result.stack.get("stacks"):
+        say("result", 0.025, "Recognised: %s",
+            ", ".join(s["name"] for s in result.stack["stacks"]))
     # Everything in an app package ships to its users, whatever the folder is called (an
     # asset under test/ or mocks/ too): test code is only recognised in source folders.
     test_files = set() if ctx is not None else {sf.rel for sf in files if is_test_path(sf.rel)}
@@ -323,10 +329,6 @@ def _scan_project(root: Path, target: Path, options: ScanOptions, progress: Prog
     python_files = [sf for sf in rule_files if sf.language == "python"]
     run_engine("ast", options.use_ast, 0.30, lambda: each_file(
         "ast", python_ast.scan_file, python_files, 0.30, 0.38))
-    c_files = [sf for sf in rule_files if sf.language in c_memory.LANGUAGES]
-    run_engine("c-memory", options.use_c_memory and bool(c_files), 0.38, lambda: each_file(
-        "c-memory", c_memory.scan_file, c_files, 0.38, 0.40),
-        skipped="switched off" if not options.use_c_memory else "no C or C++ files")
     if "flutter" not in result.engine_notes:          # not when the project failed to load
         run_engine("flutter", options.use_flutter and ctx is not None, 0.40,
                    lambda: flutter.analyze(ctx, by_rel),

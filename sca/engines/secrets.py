@@ -44,6 +44,11 @@ KNOWN_FORMATS = [
      r"([A-Za-z0-9_-]{16,})(?![A-Za-z0-9_/-])", "high", 0.85),     # the last segment
     ("SECRET-DISCORD-001", "Discord webhook URL",
      r"\bdiscord(?:app)?\.com/api/webhooks/\d{5,30}/([A-Za-z0-9_-]{30,})", "high", 0.85),
+    # mysqli_connect("host", "user", "password", "db"), new PDO($dsn, "user", "password"),
+    # new mysqli(...): the password has no variable name, so ASSIGNMENT cannot see it
+    ("SECRET-DBCONNECT-001", "Database password passed to a connect call",
+     r"\b(?:mysqli_connect|mysql_connect|mysqli|PDO)\s*\(\s*[^,()]*,\s*[\"'][^\"'\n]*[\"']"
+     r"\s*,\s*[\"']([^\"'\s$]{4,64})[\"']", "high", 0.75),
     ("SECRET-TELEGRAM-001", "Telegram bot token",
      r"(?:(?<=/bot)|(?<![\w:]))(\d{6,12}:AA[A-Za-z0-9_-]{31,40})(?![\w-])", "high", 0.8),
 ]
@@ -291,6 +296,8 @@ def scan_file(sf: SourceFile, rules: Optional[List["rules_engine.Rule"]] = None)
                     secret = secret.split("@")[0].rsplit(":", 1)[-1]  # only the password part
                     if PLACEHOLDER.match(secret):
                         continue
+                if rule_id == "SECRET-DBCONNECT-001" and PLACEHOLDER.match(secret):
+                    continue
                 hit_spans.append(m.span())
                 hits.append((number, secret, rule_id, title, severity, confidence))
                 known_hits[m.span()] = hits[-1]

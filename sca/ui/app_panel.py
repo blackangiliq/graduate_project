@@ -368,6 +368,56 @@ def _key_rows(keys: List[Mapping[str, Any]], t: Text, wide: Dict, *, selectable:
     else:
         st.caption(t("Values are masked. The severity reflects the evidence in the scanned files. "
                      "Service permissions and restrictions require separate verification."))
+    if values_visible:
+        google_values = list(dict.fromkeys(str(k.get("value", "")) for k in keys
+                                          if re.fullmatch(r"AIza[0-9A-Za-z_-]{35}", str(k.get("value", "")))))
+        if google_values:
+            with st.expander("التحقق المباشر من مفاتيح Google / Live Google key check"):
+                st.caption("طلب قراءة واحد لكل خدمة مختارة؛ قد تستهلك الطلبات حصة أو فوترة. النتيجة تخص هذه الخدمة وشبكة الفاحص فقط؛ لا تثبت غياب جميع القيود. يُرسل المفتاح إلى Google فقط عند الضغط.")
+                chosen = st.selectbox("المفتاح المراد التحقق منه", google_values, key="google_probe_key")
+                from ..google_key_check import SERVICES, check_google_services
+                selected_services = st.multiselect("الخدمات المراد اختبارها", list(SERVICES), default=list(SERVICES), format_func=lambda name: SERVICES[name][0], key="google_probe_services")
+                authorized = st.checkbox("أملك المفتاح أو لدي تصريح لاختباره", key="google_probe_authorized")
+                if st.button("تحقق واعرض رد Google", disabled=not authorized or not selected_services, key="google_probe_run"):
+                    with st.spinner("جارٍ جمع ردود Google…"):
+                        st.session_state["google_probe_result"] = check_google_services(chosen, selected_services)
+                evidence = st.session_state.get("google_probe_result")
+                if evidence:
+                    import hashlib
+                    if evidence.get("key_sha256") == hashlib.sha256(chosen.encode()).hexdigest():
+                        st.warning("لا يوجد حكم عام بأن المفتاح آمن؛ نجاح أو رفض الطلب يخص العملية والوقت والشبكة المختبرة فقط.")
+                        for entry in evidence.get("results", [evidence]):
+                            with st.expander(entry["service"] + " — " + entry["outcome"], expanded=True):
+                                st.write(entry.get("reason") or entry.get("interpretation") or entry.get("transport_error"))
+                                st.json(entry)
+                        import json
+                        st.download_button("تنزيل دليل التحقق JSON", json.dumps(evidence, ensure_ascii=False, indent=2), file_name="google-verification.json", mime="application/json")
+    if values_visible:
+        from ..token_check import PROVIDERS, detect_provider, check_token
+        other_values = list(dict.fromkeys(str(k.get("value", "")) for k in keys
+                                         if not str(k.get("value", "")).startswith("AIza")))
+        if other_values:
+            with st.expander("التحقق من التوكنات والخدمات الأخرى"):
+                token = st.selectbox("التوكن المراد التحقق منه", other_values, key="service_probe_token")
+                provider = detect_provider(token)
+                if provider is None:
+                    st.info("لم يُختبر: هذا النوع يحتاج مدققًا مخصصًا أو معلومات إضافية. لا تُرسل كلمات المرور أو المفاتيح الخاصة أو JWT العامة إلى خدمة مخمّنة.")
+                else:
+                    st.caption("الوجهة الرسمية: " + PROVIDERS[provider][1])
+                    st.caption("طلب تحقق هوية واحد، دون تعديل بيانات. قد يظهر في سجل الخدمة. الردود قد تحتوي معلومات الحساب؛ الدليل محلي وقابل للتنزيل.")
+                    allowed = st.checkbox("أملك هذا التوكن أو لدي تصريح لاختباره", key="service_probe_authorized")
+                    if st.button("تحقق من الخدمة واعرض الدليل", disabled=not allowed, key="service_probe_run"):
+                        with st.spinner("جارٍ التحقق من الخدمة…"):
+                            st.session_state["service_probe_result"] = check_token(token, provider)
+                    result = st.session_state.get("service_probe_result")
+                    import hashlib
+                    if result and result.get("key_sha256") == hashlib.sha256(token.encode()).hexdigest():
+                        st.warning("رفض الطلب لا يعني أن المفتاح آمن. النتيجة تخص عملية التحقق الحالية فقط.")
+                        st.write(result["outcome"])
+                        st.write(result.get("reason") or result["interpretation"])
+                        st.json(result)
+                        import json
+                        st.download_button("تنزيل دليل الخدمة JSON", json.dumps(result, indent=2, ensure_ascii=False), file_name="service-verification.json", mime="application/json")
     rows = []
     for k in keys:
         claims = k.get("claims") if isinstance(k.get("claims"), Mapping) else {}
@@ -409,6 +459,54 @@ def _config_rows(apis: Mapping[str, Any], config: List[Mapping[str, Any]], t: Te
         _table([{t("Fact"): t(labels.get(key, key)),
                  t("Value"): ", ".join(map(str, value)) if isinstance(value, list) else str(value)}
                 for key, value in firebase.items()], wide)
+    with st.expander("فحص حماية Firebase بدون تسجيل دخول"):
+        from ..firebase_check import check_firebase, discover_targets, check_storage_pages, check_discovered_contents
+        import hashlib
+        import json
+        targets = discover_targets(apis)
+        st.caption("تُملأ الموارد والمسارات المكتشفة من التطبيق تلقائيًا. لا نخمّن أسماء موارد أو مسارات مفقودة. قراءات محدودة حسب ميزانية الصفحات؛ دون تسجيل دخول أو توكنات تنزيل أو كتابة.")
+        identity = hashlib.sha256(json.dumps(targets, sort_keys=True).encode()).hexdigest()[:16]
+        selected = st.multiselect("الموارد المكتشفة الجاهزة للفحص", range(len(targets)), default=list(range(min(len(targets), 10))),
+                                  format_func=lambda i: targets[i]["kind"] + " · " + targets[i]["target"] + " / " + targets[i]["path"], key="firebase_auto_" + identity)
+        if targets:
+            st.json(targets)
+        else:
+            st.info("لم يُعثر على عنوان قاعدة بيانات أو bucket أو مسار مستند فعلي. إعدادات تسجيل الدخول العامة وحدها لا تحدد هذه الموارد.")
+        read_content = st.checkbox("تحقق من قراءة بايت واحد من الملفات المكتشفة دون تسجيل دخول", value=True, key="firebase_read_content")
+        max_objects = st.number_input("الحد الأقصى للملفات التي تختبر قراءتها", min_value=1, max_value=20, value=5, key="firebase_object_limit")
+        max_pages = st.number_input("الحد الأقصى لصفحات Storage (ملف واحد لكل صفحة)", min_value=1, max_value=20, value=5, key="firebase_page_limit")
+        st.caption("Storage يستعمل اسم bucket؛ Realtime Database يحتاج عنوانه الفعلي. App ID وSender ID وAPI key ليست بدائل لعنوان قاعدة البيانات.")
+        with st.expander("إضافة مورد أو مسار معروف يدويًا عند الحاجة"):
+            use_manual = st.checkbox("تضمين المورد اليدوي في الفحص", key="firebase_use_manual_" + identity)
+            mode = st.selectbox("العملية", ["rtdb", "storage_list", "storage_metadata", "firestore", "firestore_collection"], key="firebase_check_mode")
+            target = st.text_input("عنوان قاعدة البيانات أو اسم bucket أو project ID النصي", key="firebase_manual_target_" + identity)
+            path = st.text_input("المسار المعروف", key="firebase_manual_path_" + identity)
+        allowed = st.checkbox("أملك موارد Firebase المحددة أو لدي تصريح لفحصها", key="firebase_check_allowed_" + identity)
+        if st.button("افحص الموارد المكتشفة واعرض الدليل", disabled=not allowed or not (selected or (use_manual and target)), key="firebase_check_run"):
+            jobs = [targets[i] for i in selected[:10]]
+            if use_manual and target:
+                jobs.append({"kind": mode, "target": target, "path": path, "source": "User supplied"})
+            results = []
+            with st.spinner("جارٍ فحص الوصول المجهول…"):
+                for job in jobs:
+                    try:
+                        result = (check_storage_pages(job["target"], job["path"], int(max_pages))
+                                  if job["kind"] == "storage_list" else
+                                  check_firebase(job["kind"], job["target"], job["path"]))
+                        result["discovery_source"] = job["source"]
+                        results.append(result)
+                        if read_content and job["kind"] == "storage_list":
+                            results.append(check_discovered_contents(result, int(max_objects)))
+                    except ValueError as error:
+                        results.append({"outcome": "not_tested", "reason": str(error), "target": job["target"]})
+            st.session_state["firebase_auto_result_" + identity] = results
+        results = st.session_state.get("firebase_auto_result_" + identity)
+        if results:
+            st.warning("النتائج تخص العمليات والمسارات المسجلة فقط؛ رفض مسار لا يثبت حماية البقية. اختبار المحتوى يعرض دليلاً منفصلًا لكل ملف؛ لا يختبر الكتابة أو كل المسارات.")
+            for result in results:
+                st.write(result["outcome"])
+                st.json(result)
+            st.download_button("تنزيل دليل حماية Firebase", json.dumps(results, ensure_ascii=False, indent=2), file_name="firebase-access.json", mime="application/json")
     st.caption(t("Service configuration and credential candidates found in the files. "
                  "Client identifiers can be public; a name alone does not establish "
                  "privileges or exploitability. Select a value to inspect its source."))

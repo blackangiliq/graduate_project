@@ -1,0 +1,248 @@
+# Keys of AI model providers. A key built into an app or a repository lets anyone run paid
+# model requests billed to its owner and read what the account stores (files, assistants,
+# fine-tunes, vector indexes). The formats of OpenAI, Anthropic, Cohere, Hugging Face and
+# Perplexity keys come with the imported Gitleaks rules; Google (Gemini) keys are AIza keys
+# of the secrets engine. These rules add the other providers, and providers whose keys have
+# no prefix (recognised by the name next to the value).
+#
+# Example keys are not written here: GitHub blocks pushes that contain real-looking keys.
+# tests/test_key_risk.py builds fake keys at run time and checks every rule.
+
+- id: AI-GROQ-001
+  kind: secret
+  title: Groq API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.9
+  pattern: '\b(gsk_[A-Za-z0-9]{52})\b'
+  message: A Groq API key is in the code or the app. Anyone who has it can run model requests on the owner's account and use up its quota or credit.
+  fix: Revoke the key in the Groq console and call the model from a server that keeps the key.
+  keywords: [gsk_]
+  entropy: 3.5
+  examples_safe:
+    - 'final groqKey = dotenv.env[''GROQ_API_KEY''];'
+    - 'const key = process.env.GROQ_API_KEY;'
+
+- id: AI-XAI-001
+  kind: secret
+  title: xAI (Grok) API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.9
+  pattern: '\b(xai-[A-Za-z0-9]{70,90})\b'
+  message: An xAI API key is in the code or the app. Anyone who has it can send Grok requests billed to the owner.
+  fix: Revoke the key in the xAI console and call the model from a server.
+  keywords: [xai-]
+  entropy: 3.5
+  examples_safe:
+    - 'headers["Authorization"] = "Bearer " + os.environ["XAI_API_KEY"]'
+    - 'val model = "grok-2-latest"'
+
+- id: AI-OPENROUTER-001
+  kind: secret
+  title: OpenRouter API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.9
+  pattern: '\b(sk-or-v1-[a-f0-9]{64})\b'
+  message: An OpenRouter key reaches hundreds of paid models with the owner's credit.
+  fix: Delete the key on openrouter.ai/keys, set a credit limit on the new one and keep it on a server.
+  keywords: [sk-or-v1-]
+  entropy: 3.0
+  examples_safe:
+    - 'const url = "https://openrouter.ai/api/v1/chat/completions";'
+    - 'apiKey: process.env.OPENROUTER_API_KEY,'
+
+- id: AI-REPLICATE-001
+  kind: secret
+  title: Replicate API token
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.85
+  pattern: '\b(r8_[A-Za-z0-9]{37})\b'
+  message: A Replicate token can run paid models and read the predictions and models of the account.
+  fix: Revoke the token on replicate.com and call Replicate from a server.
+  keywords: [r8_]
+  entropy: 3.5
+  examples_safe:
+    - 'token = os.getenv("REPLICATE_API_TOKEN")'
+    - 'const version = "r8_version_placeholder";'
+
+- id: AI-FIREWORKS-001
+  kind: secret
+  title: Fireworks AI API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.75
+  pattern: '\b(fw_[A-Za-z0-9]{24,40})\b'
+  message: A Fireworks AI key can run paid inference on the owner's account.
+  fix: Delete the key in the Fireworks dashboard and keep the new one on a server.
+  keywords: [fw_]
+  entropy: 3.8
+  examples_safe:
+    - 'const fw_version = "1.2.3";'
+    - 'api_key = os.environ["FIREWORKS_API_KEY"]'
+
+- id: AI-ELEVENLABS-001
+  kind: secret
+  title: ElevenLabs API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.8
+  pattern: '\b(sk_[a-f0-9]{48})\b'
+  message: An ElevenLabs key can generate speech and clone voices with the owner's credit and read the account's voices and history.
+  fix: Delete the key in the ElevenLabs profile and generate audio from a server.
+  keywords: [sk_]
+  entropy: 3.0
+  examples_safe:
+    - 'headers = {"xi-api-key": os.environ["ELEVEN_API_KEY"]}'
+    - 'const voice = "21m00Tcm4TlvDq8ikWAM";'
+
+- id: AI-LANGSMITH-001
+  kind: secret
+  title: LangSmith API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.9
+  pattern: '\b(lsv2_(?:pt|sk)_[a-f0-9]{32}_[a-f0-9]{10})\b'
+  message: A LangSmith key reads the traces of the project, which hold the prompts, the answers and often user data.
+  fix: Revoke the key in LangSmith settings and set it only on the server.
+  keywords: [lsv2_]
+  examples_safe:
+    - 'os.environ["LANGCHAIN_API_KEY"] = get_secret("langsmith")'
+    - 'project = "lsv2-project"'
+
+- id: AI-PINECONE-001
+  kind: secret
+  title: Pinecone API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.85
+  pattern: '\b(pcsk_[A-Za-z0-9_]{50,100})\b'
+  message: A Pinecone key reads, changes and deletes the vector indexes of the project, which often hold embeddings of private documents.
+  fix: Delete the key in the Pinecone console and query the index from a server.
+  keywords: [pcsk_]
+  entropy: 3.5
+  examples_safe:
+    - 'pc = Pinecone(api_key=os.environ["PINECONE_API_KEY"])'
+    - 'index_name = "pcsk-docs"'
+
+- id: AI-TOGETHER-001
+  kind: secret
+  title: Together AI API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.8
+  pattern: '\b(tgp_v1_[A-Za-z0-9_-]{40,})'
+  message: A Together AI key can run paid models on the owner's account.
+  fix: Revoke the key in the Together AI settings and keep the new one on a server.
+  keywords: [tgp_v1_]
+  entropy: 3.5
+  examples_safe:
+    - 'client = Together(api_key=os.environ["TOGETHER_API_KEY"])'
+    - 'model = "meta-llama/Llama-3-8b-chat-hf"'
+
+- id: AI-TOGETHER-002
+  kind: secret
+  title: Together AI API key (older format)
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.8
+  pattern: '(?i:together)[\w.\-]{0,30}[''"]?\s*(?:[:=]|=>|,|\()\s*[''"]([a-f0-9]{64})[''"]'
+  message: A Together AI key can run paid models on the owner's account.
+  fix: Revoke the key in the Together AI settings and keep the new one on a server.
+  keywords: [together]
+  entropy: 3.0
+  examples_safe:
+    - 'TOGETHER_API_KEY = os.environ["TOGETHER_API_KEY"]'
+    - 'const together = new Together();'
+
+- id: AI-DEEPSEEK-001
+  kind: secret
+  title: DeepSeek API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.85
+  pattern: '(?i:deepseek)[\w.\-]{0,30}[''"]?\s*(?:[:=]|=>|,|\()\s*[''"](sk-[a-f0-9]{32})[''"]'
+  message: A DeepSeek key can run model requests billed to the owner's balance.
+  fix: Delete the key on platform.deepseek.com and call the model from a server.
+  keywords: [deepseek]
+  entropy: 3.0
+  examples_safe:
+    - 'deepseek_key = os.environ["DEEPSEEK_API_KEY"]'
+    - 'const base = "https://api.deepseek.com";'
+
+- id: AI-MISTRAL-001
+  kind: secret
+  title: Mistral AI API key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.8
+  pattern: '(?i:mistral)[\w.\-]{0,30}[''"]?\s*(?:[:=]|=>|,|\()\s*[''"]([A-Za-z0-9]{32})[''"]'
+  message: A Mistral key can run model requests billed to the owner's workspace.
+  fix: Revoke the key in the Mistral console and keep the new one on a server.
+  keywords: [mistral]
+  entropy: 3.5
+  examples_safe:
+    - 'client = Mistral(api_key=os.environ["MISTRAL_API_KEY"])'
+    - 'model = "mistral-large-latest"'
+
+- id: AI-AZURE-OPENAI-001
+  kind: secret
+  title: Azure OpenAI key
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.8
+  pattern: '(?i:azure)[\w.\-]{0,20}(?i:openai)[\w.\-]{0,30}[''"]?\s*(?:[:=]|=>|,|\()\s*[''"]([a-f0-9]{32}|[A-Za-z0-9]{84})[''"]'
+  message: An Azure OpenAI key can call every model deployment of the resource, billed to the subscription.
+  fix: Regenerate the key in the Azure portal, or better use Microsoft Entra ID with a managed identity on the server.
+  keywords: [openai]
+  entropy: 3.0
+  examples_safe:
+    - 'AZURE_OPENAI_KEY = os.environ["AZURE_OPENAI_KEY"]'
+    - 'endpoint = "https://myres.openai.azure.com/"'
+
+- id: AI-OPENAI-CTX-001
+  kind: secret
+  title: OpenAI-style API key next to an OpenAI name
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.75
+  pattern: '(?i:openai|chatgpt|gpt)[\w.\-]{0,30}[''"]?\s*(?:[:=]|=>|,|\()\s*[''"](sk-[A-Za-z0-9_-]{20,200})[''"]'
+  message: A key that looks like an OpenAI key (sk-...) is written next to an OpenAI name. Anyone who has it can run paid model requests on the owner's account.
+  fix: Revoke the key on platform.openai.com and call the model from a server.
+  keywords: [sk-]
+  entropy: 3.5
+  examples_safe:
+    - 'openai.api_key = os.environ["OPENAI_API_KEY"]'
+    - 'const openaiKey = process.env.OPENAI_API_KEY;'
+
+- id: AI-VOICE-STT-001
+  kind: secret
+  title: Speech AI key (Deepgram, AssemblyAI)
+  languages: [any]
+  cwe: CWE-798
+  severity: high
+  confidence: 0.75
+  pattern: '(?i:deepgram|assemblyai|assembly_ai)[\w.\-]{0,30}[''"]?\s*(?:[:=]|=>|,|\()\s*[''"]([a-f0-9]{32}|[a-f0-9]{40})[''"]'
+  message: A speech-to-text key can transcribe audio billed to the owner and read stored transcripts.
+  fix: Revoke the key in the provider console and transcribe from a server.
+  keywords: [deepgram, assembly]
+  entropy: 3.0
+  examples_safe:
+    - 'const dg = createClient(process.env.DEEPGRAM_API_KEY);'
+    - 'aai.settings.api_key = os.environ["ASSEMBLYAI_API_KEY"]'

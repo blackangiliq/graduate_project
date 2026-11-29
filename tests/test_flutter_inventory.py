@@ -812,7 +812,7 @@ def test_intro_counts_the_built_in_key_formats():
     from sca.ui import intro
     secret_rules = sum(1 for r in rules_engine.all_rules() if r.enabled and r.kind == "secret")
     assert intro.facts()["secrets"] == secret_rules + len(secrets.KNOWN_FORMATS) == \
-        secret_rules + 11
+        secret_rules + 12
 
 
 # ------------------------------------------------------------------ the dashboard

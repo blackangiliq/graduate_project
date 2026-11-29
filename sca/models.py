@@ -110,6 +110,11 @@ class ScanResult:
     steps: List[str] = field(default_factory=list)
     # facts about a scanned app package or mobile project (sca.flutter); empty otherwise
     app: Dict[str, Any] = field(default_factory=dict)
+    # what the target holds: stacks (Laravel, Next.js, Android ...) and languages (sca.stack)
+    stack: Dict[str, Any] = field(default_factory=dict)
+    # results of the key checks, by key reference (sca.keyrisk.key_ref): the live test (if
+    # any), its time, and the danger assessment; kept with the scan in the history
+    key_checks: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     # Original evidence is separate from the analysis JSON. The local archive stores it
     # separately so reopening a scan can restore its source previews and visible values.
     decoded_files: Dict[str, "DecodedFile"] = field(default_factory=dict, repr=False,
@@ -151,6 +156,8 @@ class ScanResult:
             "dismissed": self.status_count("dismissed"),
             "ai": self.ai,
             "app": self.app,
+            "stack": self.stack,
+            "key_checks": self.key_checks,
             "steps": [str(step) for step in self.steps],
             "findings": [f.to_dict() for f in self.findings],
         }

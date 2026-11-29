@@ -208,16 +208,3 @@
   fix: Enable certificate verification or provide a verifying SSLContext for the intended trust roots.
   examples_vulnerable: ['client = httpx.AsyncClient(verify=False)', 'client = httpx.Client(timeout=10, verify=False)']
   examples_safe: ['client = httpx.Client(verify=context)', 'client = httpx.Client(verify=False if testing else context)', 'client = other.Client(verify=False)']
-
-- id: CS-HTTPCLIENT-ACCEPT-ANY-CERTIFICATE
-  title: HttpClient uses the callback that accepts any server certificate
-  languages: [csharp]
-  cwe: CWE-295
-  severity: high
-  confidence: 0.88
-  code_only: true
-  pattern: '\bServerCertificateCustomValidationCallback\s*=\s*(?:System\.Net\.Http\.)?HttpClientHandler\s*\.\s*DangerousAcceptAnyServerCertificateValidator\b'
-  message: This handler callback unconditionally accepts the server certificate. Confirm where this handler is used; the callback is not an identity check.
-  fix: Retain the default certificate validation or implement a correctly verifying custom callback.
-  examples_vulnerable: ['handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;']
-  examples_safe: ['handler.ServerCertificateCustomValidationCallback = ValidateServerCertificate;', 'var unused = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;']

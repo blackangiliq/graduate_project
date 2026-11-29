@@ -77,5 +77,27 @@ def view_result(result: ScanResult) -> ScanResult:
     visible_apis = getattr(result, "visible_apis", None)
     if visible_apis:
         view.app["apis"] = deepcopy(visible_apis)
+    _key_danger(view, result)
     view._original_text_visible = bool(result.decoded_files)
     return view
+
+
+def _key_danger(view: ScanResult, result: ScanResult) -> None:
+    """Write the danger of every key and the result of its live test (kept with the scan)
+    into the inventory of the report copy, so that reports show them next to each key."""
+    from . import keyrisk
+    from .flutter.context import APP_KINDS
+    apis = (view.app or {}).get("apis")
+    if not isinstance(apis, dict):
+        return
+    is_app = (view.app or {}).get("kind") in APP_KINDS or bool(apis.get("is_app"))
+    checks = result.key_checks if isinstance(result.key_checks, dict) else {}
+    for item in apis.get("keys") or []:
+        if not isinstance(item, dict):
+            continue
+        check = checks.get(keyrisk.key_ref(item))
+        assessment = keyrisk.assess(item, check, is_app=is_app)
+        item["danger"] = "%.1f/10 %s" % (assessment["danger"], assessment["level"])
+        item["damage"] = "; ".join(d[0].split(":")[0] for d in assessment["damage"])
+        item["live_test"] = ("%s (%s)" % (check.get("status"), check.get("checked_at", ""))
+                             if check else "not tested")

@@ -5,8 +5,8 @@ the dashboard and from `evaluation/import_report.json`.
 
 ## The rule set
 
-The tool ships **666 rules, 619 of them active**: 253 built in and
-413 imported from open-source rule sets (366 active). 309 of the
+The tool ships **626 rules, 599 of them active**: 261 built in and
+365 imported from open-source rule sets (338 active). 309 of the
 imported rules are credential formats and run inside the secrets engine. Rules learned from
 the AI and rules you write yourself are added on top.
 
@@ -18,12 +18,12 @@ See [the 2026-11-27 source review and additions](UPSTREAM_RULES_2026_11_27.md) a
 
 | Shipped pack | Definitions | Enabled by default |
 |---|---:|---:|
-| Built-in YAML / القواعد المدمجة | 253 | 253 |
+| Built-in YAML / القواعد المدمجة | 261 | 261 |
 | betterleaks.yaml | 80 | 80 |
 | betterleaks_contextual.yaml | 21 | 21 |
 | codeql_android.yaml | 4 | 4 |
 | codeql_android_extended.yaml | 5 | 5 |
-| devskim.yaml | 95 | 49 |
+| devskim.yaml | 47 | 21 |
 | gitleaks.yaml | 205 | 204 |
 | gitleaks_compatibility.yaml | 3 | 3 |
 
@@ -105,25 +105,14 @@ analysis, so it has few built-in pattern rules):
 
 | Language | Built in | Imported, enabled | Imported, disabled |
 |---|---:|---:|---:|
-| c (+ cpp) | 8 | 9 | 15 |
-| config | 8 | 3 | 1 |
-| csharp | 18 | 13 | 13 |
+| config | 4 | 3 | 1 |
 | dart | 51 | 0 | 6 |
-| elixir | 0 | 0 | 6 |
-| go | 14 | 1 | 7 |
 | html | 2 | 0 | 6 |
-| java (+ kotlin, scala, groovy) | 51 | 12 | 11 |
-| javascript (+ typescript) | 39 | 2 | 10 |
-| lua | 0 | 0 | 6 |
-| perl | 0 | 0 | 6 |
-| php | 24 | 7 | 8 |
-| powershell | 3 | 6 | 11 |
+| java (+ kotlin) | 51 | 12 | 11 |
+| javascript (+ typescript) | 66 | 2 | 10 |
+| kotlin | 19 | 0 | 0 |
+| php | 41 | 7 | 8 |
 | python | 5 | 6 | 11 |
-| ruby | 17 | 2 | 8 |
-| rust | 3 | 1 | 7 |
-| shell | 6 | 3 | 6 |
-| sql | 0 | 1 | 6 |
-| swift | 0 | 2 | 6 |
 | any language | 0 | 5 | 5 |
 
 What this does **not** show: the imported rules were not each proven against real
@@ -147,7 +136,7 @@ a literal source match has been verified.
 |---|---|
 | `id` | Unique name, for example `MY-SQLI-001`. |
 | `title` | Short description shown in the findings list. |
-| `languages` | The languages the rule applies to, or `any`. TypeScript uses the JavaScript rules, C++ the C rules, Kotlin/Scala/Groovy the Java rules. |
+| `languages` | The languages the rule applies to, or `any`. TypeScript also uses the JavaScript rules, Kotlin the Java rules. |
 | `files` | Optional file name patterns (`*.gradle`, `**/web/index.html`): the rule then reads only the files of its languages whose path or name matches one of them. Upper and lower case are the same; a leading `**/` also matches the top folder. |
 | `cwe` | The weakness, as a CWE number (`CWE-89` = SQL injection). It decides the explanation, the fix text and the OWASP category. |
 | `severity` | `critical`, `high`, `medium`, `low` or `info`. |
@@ -173,7 +162,8 @@ a literal source match has been verified.
 4. Avoid `.*` at both ends and nested repetition such as `(a+)+`: they make a rule slow and
    broad. The tool refuses an expression that does not finish on its stress lines.
 5. Add both kinds of examples. They are your regression test.
-6. Use **Try an expression** to see what the rule marks in real code before saving.
+6. Use **Run it on the open scan** (or **Try it on any code**) in the rule editor to see
+   what the rule marks in real code before saving.
 
 ## What happens when you save
 
@@ -186,18 +176,18 @@ code, or repeats another rule.
 
 Built-in and imported rules are never rewritten. Your change (a new severity, a stricter
 pattern, or simply switching the rule off) is stored in `learned/edits.yaml`. It survives
-an update of the tool, and **Restore original** removes it.
+an update of the tool, and **Undo my changes** removes it.
 
 ## Where the rules are stored
 
 | Origin | File | Changed by |
 |---|---|---|
-| built-in | `sca/rules/*.yaml` | the project (edit through the Rules tab) |
+| built-in | `sca/rules/*.yaml` | the project (edit through the Rules page) |
 | imported | `sca/rules/imported/*.yaml` | `tools/import_rules.py` |
-| learned | `learned/rules.yaml` | the Learning tab, after your approval |
-| your own | `learned/custom.yaml` | the Rules tab, `python -m sca rules new` |
-| your edits | `learned/edits.yaml` | the Rules tab, `python -m sca rules edit` |
-| exclusions | `learned/overrides.yaml` | approved exclusions from the Learning tab |
+| learned | `learned/rules.yaml` | AI Lab → Learning, after your approval |
+| your own | `learned/custom.yaml` | the Rules page, `python -m sca rules new` |
+| your edits | `learned/edits.yaml` | the Rules page, `python -m sca rules edit` |
+| exclusions | `learned/overrides.yaml` | approved exclusions from AI Lab → Learning |
 
 ## An empty rule
 
@@ -206,7 +196,7 @@ an update of the tool, and **Restore original** removes it.
 #     python -m sca rules new this-file.yaml
 - id: MY-RULE-001                 # unique name
   title: Short description of the weakness
-  languages: [javascript]         # any, python, javascript, typescript, php, java, kotlin, scala, groovy, c, cpp, csharp, go, ruby, rust, swift, dart, shell, powershell, perl, lua, elixir, sql, config, html
+  languages: [javascript]         # any, python, javascript, typescript, php, java, kotlin, dart, config, html
   files: []                       # optional: only files whose path or name matches, for
                                   # example ['*.gradle', '**/web/index.html']
   cwe: CWE-89                     # https://cwe.mitre.org
@@ -227,20 +217,22 @@ an update of the tool, and **Restore original** removes it.
     - 'db.query("SELECT * FROM t WHERE id=?", [id])'
 ```
 
-## In the dashboard
+## In the web interface
 
-Rules tab → **Browse and edit**: filter by origin, language, weakness and state; choose a
-rule to see every field, switch it off or on, edit it, or restore the original.
+Rules page → **library**: filter by origin, language, weakness and state; choose a rule to
+see every field, switch it off or on, edit it (your change can be undone), or delete your own.
 
-![Editing a rule](images/ui-rule-edit.png)
+![The rule library and editor](images/ui-rules.png)
 
-Rules tab → **New rule**: fill in the form, press *Check the rule*, then *Save the rule*.
+Rules page → **New rule**: the guided five-step editor — what to find, the pattern (a
+coloured field that explains every part, with snippet buttons and "build from an example"),
+examples that are tested as you type, the text the user reads, then the full check and save.
 
-![New rule](images/ui-rule-new.png)
+![A new rule](images/ui-rule-new.png)
 
-Rules tab → **Try an expression**: paste code and see which lines an expression marks.
+The examples are run live against the pattern, and the rule can be tried on the open scan.
 
-![Try an expression](images/ui-rule-try.png)
+![Trying a rule on examples](images/ui-rule-try.png)
 
 ## On the command line
 
@@ -250,7 +242,7 @@ python -m sca rules approve ID                                 # Approve a propo
 python -m sca rules catalog --lang php                         # Every rule for a language.
 python -m sca rules show ID                                    # One rule in full.
 python -m sca rules disable ID                                 # Switch a rule off (enable = on again).
-python -m sca rules disable --origin imported --lang swift     # Switch off every rule that matches the filters.
+python -m sca rules disable --origin imported --lang html      # Switch off every rule that matches the filters.
 python -m sca rules edit ID --set severity=low --set confidence=0.4 # Change fields of a rule.
 python -m sca rules reset ID                                   # Undo your changes to a shipped rule.
 python -m sca rules template > my-rule.yaml                    # An empty rule to fill in.
@@ -266,8 +258,8 @@ python -m sca coverage                                         # Rules per langu
 
 ## مجموعة القواعد
 
-تأتي الأداة مع **666 قاعدة، منها 619 فعّالة**: 253 مدمجة و 413
-مستوردة من مجموعات قواعد مفتوحة المصدر (366 منها فعّالة). من المستوردة 309
+تأتي الأداة مع **626 قاعدة، منها 599 فعّالة**: 261 مدمجة و 365
+مستوردة من مجموعات قواعد مفتوحة المصدر (338 منها فعّالة). من المستوردة 309
 صيغة مفتاح تعمل داخل محرك الأسرار. وتُضاف فوقها القواعد المتعلَّمة من الذكاء الاصطناعي
 والقواعد التي تكتبها أنت.
 
@@ -278,12 +270,12 @@ python -m sca coverage                                         # Rules per langu
 
 | المجموعة المرفقة | التعريفات | المفعّلة افتراضياً |
 |---|---:|---:|
-| Built-in YAML / القواعد المدمجة | 253 | 253 |
+| Built-in YAML / القواعد المدمجة | 261 | 261 |
 | betterleaks.yaml | 80 | 80 |
 | betterleaks_contextual.yaml | 21 | 21 |
 | codeql_android.yaml | 4 | 4 |
 | codeql_android_extended.yaml | 5 | 5 |
-| devskim.yaml | 95 | 49 |
+| devskim.yaml | 47 | 21 |
 | gitleaks.yaml | 205 | 204 |
 | gitleaks_compatibility.yaml | 3 | 3 |
 
@@ -365,25 +357,14 @@ python -m sca coverage                                         # Rules per langu
 
 | اللغة | مدمجة | مستوردة ومفعّلة | مستوردة ومعطّلة |
 |---|---:|---:|---:|
-| c (+ cpp) | 8 | 9 | 15 |
-| config | 8 | 3 | 1 |
-| csharp | 18 | 13 | 13 |
+| config | 4 | 3 | 1 |
 | dart | 51 | 0 | 6 |
-| elixir | 0 | 0 | 6 |
-| go | 14 | 1 | 7 |
 | html | 2 | 0 | 6 |
-| java (+ kotlin, scala, groovy) | 51 | 12 | 11 |
-| javascript (+ typescript) | 39 | 2 | 10 |
-| lua | 0 | 0 | 6 |
-| perl | 0 | 0 | 6 |
-| php | 24 | 7 | 8 |
-| powershell | 3 | 6 | 11 |
+| java (+ kotlin) | 51 | 12 | 11 |
+| javascript (+ typescript) | 66 | 2 | 10 |
+| kotlin | 19 | 0 | 0 |
+| php | 41 | 7 | 8 |
 | python | 5 | 6 | 11 |
-| ruby | 17 | 2 | 8 |
-| rust | 3 | 1 | 7 |
-| shell | 6 | 3 | 6 |
-| sql | 0 | 1 | 6 |
-| swift | 0 | 2 | 6 |
 | كل اللغات (any) | 0 | 5 | 5 |
 
 ما **لا** يثبته هذا القياس: القواعد المستوردة لم تُختبر واحدةً واحدة على ثغرات حقيقية،
@@ -406,7 +387,7 @@ python -m sca coverage                                         # Rules per langu
 |---|---|
 | `id` | اسم فريد، مثل `MY-SQLI-001`. |
 | `title` | وصف قصير يظهر في قائمة النتائج. |
-| `languages` | اللغات التي تنطبق عليها القاعدة، أو `any` للجميع. TypeScript تستخدم قواعد JavaScript، و C++ قواعد C، و Kotlin و Scala و Groovy قواعد Java. |
+| `languages` | اللغات التي تنطبق عليها القاعدة، أو `any` للجميع. TypeScript تستخدم أيضاً قواعد JavaScript، و Kotlin قواعد Java. |
 | `files` | أنماط اختيارية لأسماء الملفات (`*.gradle` و `**/web/index.html`): عندها لا تقرأ القاعدة من ملفات لغاتها إلا ما يطابق مساره أو اسمه أحد هذه الأنماط. لا فرق بين الأحرف الكبيرة والصغيرة، و `**/` في البداية يطابق المجلد الأعلى أيضاً. |
 | `cwe` | نوع الثغرة برقم CWE (مثل `CWE-89` لحقن SQL). منه يؤخذ الشرح ونص الإصلاح وفئة OWASP. |
 | `severity` | الخطورة: `critical` أو `high` أو `medium` أو `low` أو `info`. |
@@ -429,7 +410,8 @@ python -m sca coverage                                         # Rules per langu
 4. تجنّب `.*` في الطرفين والتكرار المتداخل مثل `(a+)+` لأنهما يجعلان القاعدة بطيئة
    وواسعة. الأداة ترفض التعبير الذي لا ينتهي على أسطر الإجهاد.
 5. أضف النوعين من الأمثلة، فهي اختبارك عند أي تعديل لاحق.
-6. استخدم **تجربة تعبير** لترى ما تعلّمه القاعدة في كود حقيقي قبل الحفظ.
+6. استخدم **شغّلها على الفحص المفتوح** (أو **جرّبها على أي كود**) في محرّر القواعد لترى ما
+   تعلّمه القاعدة في كود حقيقي قبل الحفظ.
 
 ## ماذا يحدث عند الحفظ؟
 
@@ -441,26 +423,27 @@ python -m sca coverage                                         # Rules per langu
 
 القواعد المدمجة والمستوردة لا يُعاد كتابة ملفاتها. تعديلك (خطورة جديدة، أو نمط أدق، أو
 مجرد تعطيل القاعدة) يُحفظ في `learned/edits.yaml`، فيبقى بعد تحديث الأداة، وزر
-**استرجاع الأصل** يزيله.
+**ألغِ تعديلاتي** يزيله.
 
 ## أين تُحفظ القواعد؟
 
 | المصدر | الملف | من يغيّره |
 |---|---|---|
-| مدمجة | `sca/rules/*.yaml` | المشروع (عدّلها من تبويب القواعد) |
+| مدمجة | `sca/rules/*.yaml` | المشروع (عدّلها من صفحة القواعد) |
 | مستوردة | `sca/rules/imported/*.yaml` | السكربت `tools/import_rules.py` |
-| متعلَّمة | `learned/rules.yaml` | تبويب التعلّم بعد مصادقتك |
-| قواعدك | `learned/custom.yaml` | تبويب القواعد أو `python -m sca rules new` |
-| تعديلاتك | `learned/edits.yaml` | تبويب القواعد أو `python -m sca rules edit` |
-| الاستثناءات | `learned/overrides.yaml` | الاستثناءات المصادَق عليها في تبويب التعلّم |
+| متعلَّمة | `learned/rules.yaml` | مختبر الذكاء الاصطناعي ← التعلّم بعد مصادقتك |
+| قواعدك | `learned/custom.yaml` | صفحة القواعد أو `python -m sca rules new` |
+| تعديلاتك | `learned/edits.yaml` | صفحة القواعد أو `python -m sca rules edit` |
+| الاستثناءات | `learned/overrides.yaml` | الاستثناءات المصادَق عليها في مختبر الذكاء الاصطناعي ← التعلّم |
 
 ## من الواجهة
 
-- تبويب القواعد ← **تصفّح وتعديل**: فلتر حسب المصدر واللغة والثغرة والحالة، ثم اختر قاعدة
-  لترى كل حقولها وتعطّلها أو تفعّلها أو تعدّلها أو تسترجع أصلها.
-- تبويب القواعد ← **قاعدة جديدة**: املأ النموذج واضغط *افحص القاعدة* ثم *احفظ القاعدة*.
-- تبويب القواعد ← **تجربة تعبير**: الصق كوداً وشاهد أي الأسطر يعلّمها التعبير.
-- تبويب القواعد ← **استيراد وتصدير**: انقل قواعدك بين الحواسيب بملف YAML.
+- صفحة القواعد ← **المكتبة**: فلتر حسب المصدر واللغة والثغرة والحالة، ثم اختر قاعدة لترى
+  كل حقولها وتعطّلها أو تفعّلها أو تعدّلها (يمكن التراجع) أو تحذف قواعدك.
+- صفحة القواعد ← **قاعدة جديدة**: المحرّر الموجَّه في خمس خطوات — ماذا تجد، النمط (حقل ملوّن
+  يشرح كل جزء مع أزرار إدراج و«ابنِ من مثال»)، أمثلة تُختبر أثناء الكتابة، النص الذي يقرؤه
+  المستخدم، ثم الفحص الكامل والحفظ. وتُختبر الأمثلة حياً ويمكن تجربة القاعدة على الفحص المفتوح.
+- نافذة **مساعدة التعابير النمطية**: كل صيغة التعابير النمطية وأمثلتها وأنماط جاهزة.
 
 ## من سطر الأوامر
 
@@ -470,7 +453,7 @@ python -m sca rules approve ID                                 # المصادق�
 python -m sca rules catalog --lang php                         # كل القواعد الخاصة بلغة.
 python -m sca rules show ID                                    # عرض قاعدة كاملة.
 python -m sca rules disable ID                                 # تعطيل قاعدة (enable لإعادتها).
-python -m sca rules disable --origin imported --lang swift     # تعطيل كل القواعد المطابقة للفلاتر.
+python -m sca rules disable --origin imported --lang html      # تعطيل كل القواعد المطابقة للفلاتر.
 python -m sca rules edit ID --set severity=low --set confidence=0.4 # تعديل حقول قاعدة.
 python -m sca rules reset ID                                   # التراجع عن تعديلاتك على قاعدة مرفقة.
 python -m sca rules template > my-rule.yaml                    # قالب قاعدة فارغ لتملأه.

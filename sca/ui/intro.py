@@ -32,11 +32,7 @@ BUTTON_WIDE = ({"width": "stretch"} if "width" in inspect.signature(st.button).p
                else {"use_container_width": True})
 
 NAMES = {"python": "Python", "javascript": "JavaScript", "typescript": "TypeScript",
-         "php": "PHP", "java": "Java", "kotlin": "Kotlin", "scala": "Scala",
-         "groovy": "Groovy", "c": "C", "cpp": "C++", "csharp": "C#", "go": "Go",
-         "ruby": "Ruby", "rust": "Rust", "swift": "Swift", "dart": "Dart", "shell": "Shell",
-         "powershell": "PowerShell", "perl": "Perl", "lua": "Lua", "elixir": "Elixir",
-         "sql": "SQL"}
+         "php": "PHP", "java": "Java", "kotlin": "Kotlin", "dart": "Dart"}
 # languages whose findings can be traced back to user input (taint_lite sources)
 TRACED = {language for language in CODE_LANGUAGES
           if RULE_LANGUAGE.get(language, language) in taint_lite.SOURCES}
@@ -159,8 +155,6 @@ def language_table() -> List[Tuple[str, str, int, str]]:
         count = len(rules_engine.rules_for(RULE_LANGUAGE.get(language, language), rules))
         if language == "python":
             depth = "ast"
-        elif language in ("c", "cpp"):
-            depth = "memory"
         elif language == "dart":
             depth = "flutter"
         elif language in TRACED:
@@ -225,12 +219,12 @@ def _welcome(lang: str) -> None:
     st.markdown(_(lang,
         "The tool reads the source code of a project and finds security weaknesses before "
         "the code is released: SQL injection, cross-site scripting, command injection, "
-        "leaked passwords and keys, weak cryptography, memory errors in C, and more. For each "
+        "leaked passwords and keys, weak cryptography, insecure Android settings, and more. For each "
         "one it shows the line, explains the danger and proposes a fix. It also reads Flutter "
         "and Android projects and app files (APK, AAB). **Your code is never run, and the "
         "static scan needs neither internet nor AI.**",
         "تقرأ الأداة الكود المصدري للمشروع وتكتشف الثغرات الأمنية قبل نشره: حقن SQL و XSS "
-        "وحقن الأوامر وكلمات المرور والمفاتيح المكشوفة والتشفير الضعيف وأخطاء الذاكرة في C "
+        "وحقن الأوامر وكلمات المرور والمفاتيح المكشوفة والتشفير الضعيف وإعدادات Android غير الآمنة "
         "وغيرها. تعرض لكل ثغرة السطر وتشرح خطورتها وتقترح الإصلاح. وتقرأ أيضاً مشاريع "
         "Flutter و Android وملفات التطبيقات (APK و AAB). **لا يُنفَّذ كودك أبداً، والفحص "
         "الستاتيكي لا يحتاج إنترنت ولا ذكاءً اصطناعياً.**"))
@@ -271,9 +265,9 @@ def _how(lang: str) -> None:
          "كل سطر مقابل القواعد الفعّالة (%d) الخاصة بلغته، و %d فحصاً لإعدادات تطبيقات "
          "Android و Flutter." % (numbers["rules"], numbers["checks"])),
         ("Follow the data", "تتبّع البيانات",
-         "Python syntax trees, C/C++ memory checks, and user input traced in %d languages."
+         "Python syntax trees, and user input traced in %d languages."
          % numbers["traced"],
-         "شجرة بايثون النحوية، وفحوص الذاكرة في C/C++، وتتبّع مدخلات المستخدم في %d لغة."
+         "شجرة بايثون النحوية، وتتبّع مدخلات المستخدم في %d لغة."
          % numbers["traced"]),
         ("Merge the evidence", "دمج الأدلة",
          "Duplicates removed, engines combined, each finding mapped to CWE and OWASP.",
@@ -301,18 +295,17 @@ def _languages(lang: str) -> None:
     st.header(_(lang, "%d programming languages", "%d لغة برمجة") % numbers["languages"])
     st.caption(_(lang,
         "Server pages and templates are included: JSP is checked with the Java rules, EJS "
-        "with the JavaScript rules, ASP.NET pages with the C# rules, and the <script> code "
-        "inside PHP, ERB, JSP, ASP.NET and HTML pages with the JavaScript rules as well. "
+        "with the JavaScript rules, Laravel Blade views with the PHP rules, and the <script> "
+        "code inside PHP, JSP and HTML pages with the JavaScript rules as well. "
         "Configuration files (YAML, JSON, XML, .env, Web.config) are checked for secrets and "
         "insecure settings. For Flutter and Android apps the manifest, Gradle, Info.plist and "
         "pubspec files are checked too, and app files are decoded (last card).",
-        "صفحات الخادم والقوالب مشمولة: JSP بقواعد Java، و EJS بقواعد JavaScript، وصفحات ASP.NET "
-        "بقواعد C#، وكود <script> داخل صفحات PHP و ERB و JSP و ASP.NET و HTML بقواعد JavaScript "
+        "صفحات الخادم والقوالب مشمولة: JSP بقواعد Java، و EJS بقواعد JavaScript، وقوالب Blade "
+        "في Laravel بقواعد PHP، وكود <script> داخل صفحات PHP و JSP و HTML بقواعد JavaScript "
         "أيضاً. وتُفحص ملفات الإعداد (YAML و JSON و XML و .env و Web.config) بحثاً عن الأسرار "
         "والإعدادات غير الآمنة. ولتطبيقات Flutter و Android تُفحص أيضاً ملفات manifest و "
         "Gradle و Info.plist و pubspec، وتُفكّ ملفات التطبيقات (البطاقة الأخيرة)."))
     depth = {"ast": ("Data flow (AST) + Bandit", "تتبّع البيانات (AST) + Bandit"),
-             "memory": ("Memory checks + input tracing", "فحوص الذاكرة + تتبّع المدخلات"),
              "traced": ("Rules + input tracing", "قواعد + تتبّع المدخلات"),
              "flutter": ("Rules + input tracing + app checks",
                          "قواعد + تتبّع المدخلات + فحوص التطبيق"),
@@ -341,7 +334,7 @@ def _mechanism(lang: str) -> None:
             "1. **A source** is where outside data enters: a request parameter, a cookie, a "
             "file that is read.\n"
             "2. **A sink** is where that data becomes dangerous: an SQL query, a shell "
-            "command, an HTML page, a file path, `memcpy`.\n"
+            "command, an HTML page, a file path, a WebView.\n"
             "3. When the path from source to sink is **traced**, or the weakness is a property "
             "of the line itself (a weak algorithm, a hard-coded key), the finding is "
             "**confirmed**. Otherwise it is **probable** and waits for a review.\n"
@@ -351,7 +344,7 @@ def _mechanism(lang: str) -> None:
             "keep producing false alarms lose confidence.",
             "1. **المصدر** هو مكان دخول البيانات الخارجية: معامل في الطلب، أو كوكي، أو ملف يُقرأ.\n"
             "2. **المصبّ** هو المكان الذي تصبح فيه هذه البيانات خطرة: استعلام SQL، أو أمر نظام، "
-            "أو صفحة HTML، أو مسار ملف، أو `memcpy`.\n"
+            "أو صفحة HTML، أو مسار ملف، أو WebView.\n"
             "3. عندما يُتتبَّع المسار من المصدر إلى المصبّ، أو تكون الثغرة صفةً في السطر نفسه "
             "(خوارزمية ضعيفة أو مفتاح مكتوب في الكود)، تصبح النتيجة **مؤكَّدة**. وإلا فهي "
             "**محتملة** وتنتظر المراجعة.\n"

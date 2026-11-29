@@ -94,6 +94,11 @@ def test_archived_or_out_of_snapshot_locations_keep_actual_stored_evidence(scann
     original.visible_apis.clear()
     archived = view_result(original)
     assert finding_text(original, original.findings[0]) == original.findings[0].context
+    # the report adds the danger of each key (sca/keyrisk.py); the stored evidence is kept
+    for key in (archived.app.get("apis") or {}).get("keys") or []:
+        assert key.get("danger") and key.get("live_test") == "not tested"
+        for field in ("danger", "damage", "live_test"):
+            key.pop(field, None)
     assert archived.to_dict() == original.to_dict()
     original.decoded_files["settings.py"] = DecodedFile("python", "decoded", 3, ("# only",))
     assert finding_text(original, original.findings[0], context=False) == original.findings[0].snippet

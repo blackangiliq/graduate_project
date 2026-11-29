@@ -370,6 +370,8 @@ def api_tables(apis: Dict[str, Any]) -> List[Tuple[str, List[str], List[List[str
     keys = []
     danger = any(k.get("danger") for k in items("keys"))
     for k in items("keys"):
+        if k.get("dismissed") and apis.get("values_visible") is not True:
+            continue  # Standard reports honor dismissal; explicit local exports retain every key.
         claims = k.get("claims") if isinstance(k.get("claims"), dict) else {}
         row = [fact_text(k.get("type")), fact_text(k.get("service")),
                value_text(k.get("value")) or "-", fact_text(k.get("severity")) + (" (dismissed)" if k.get("dismissed") else ""),

@@ -242,6 +242,24 @@ def test_check_labels_use_exact_refs_and_never_reverse_a_shared_mask():
     assert all(record["masked"] == "same-prefix-***-same-suffix" for record in original.key_checks.values())
 
 
+@pytest.mark.parametrize("visibility", [None, False, True])
+def test_dismissed_keys_are_included_only_in_explicit_local_full_value_reports(visibility):
+    apis = {"keys": [
+        {"type": "Retained fixture", "value": "retained-fixture-value", "severity": "low"},
+        {"type": "Dismissed fixture", "value": "dismissed-fixture-value", "severity": "low", "dismissed": True},
+    ]}
+    if visibility is not None:
+        apis["values_visible"] = visibility
+    rows = api_tables(apis)[0][2]
+    assert len(rows) == (2 if visibility is True else 1)
+    result = ScanResult("fixture.apk", app={"apis": apis})
+    for text in (render_html(result), _pdf_text(render_pdf(result))):
+        assert "retained-fixture-value" in text
+        assert ("dismissed-fixture-value" in text) is (visibility is True)
+    if visibility is True:
+        assert rows[1][3] == "low (dismissed)"
+
+
 def test_local_exports_include_every_key_and_probe_after_the_old_sixty_row_cap():
     from sca import keyrisk
 

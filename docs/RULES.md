@@ -5,7 +5,7 @@ the dashboard and from `evaluation/import_report.json`.
 
 ## The rule set
 
-The tool ships **626 rules, 599 of them active**: 261 built in and
+The tool ships **632 rules, 605 of them active**: 267 built in and
 365 imported from open-source rule sets (338 active). 309 of the
 imported rules are credential formats and run inside the secrets engine. Rules learned from
 the AI and rules you write yourself are added on top.
@@ -18,7 +18,7 @@ See [the 2026-11-27 source review and additions](UPSTREAM_RULES_2026_11_27.md) a
 
 | Shipped pack | Definitions | Enabled by default |
 |---|---:|---:|
-| Built-in YAML / القواعد المدمجة | 261 | 261 |
+| Built-in YAML / القواعد المدمجة | 267 | 267 |
 | betterleaks.yaml | 80 | 80 |
 | betterleaks_contextual.yaml | 21 | 21 |
 | codeql_android.yaml | 4 | 4 |
@@ -258,7 +258,7 @@ python -m sca coverage                                         # Rules per langu
 
 ## مجموعة القواعد
 
-تأتي الأداة مع **626 قاعدة، منها 599 فعّالة**: 261 مدمجة و 365
+تأتي الأداة مع **632 قاعدة، منها 605 فعّالة**: 267 مدمجة و 365
 مستوردة من مجموعات قواعد مفتوحة المصدر (338 منها فعّالة). من المستوردة 309
 صيغة مفتاح تعمل داخل محرك الأسرار. وتُضاف فوقها القواعد المتعلَّمة من الذكاء الاصطناعي
 والقواعد التي تكتبها أنت.
@@ -270,7 +270,7 @@ python -m sca coverage                                         # Rules per langu
 
 | المجموعة المرفقة | التعريفات | المفعّلة افتراضياً |
 |---|---:|---:|
-| Built-in YAML / القواعد المدمجة | 261 | 261 |
+| Built-in YAML / القواعد المدمجة | 267 | 267 |
 | betterleaks.yaml | 80 | 80 |
 | betterleaks_contextual.yaml | 21 | 21 |
 | codeql_android.yaml | 4 | 4 |

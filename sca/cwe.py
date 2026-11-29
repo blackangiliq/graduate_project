@@ -219,6 +219,11 @@ _KB = {
                 "Read the specific request fields you need instead of calling extract().",
                 "استخدام extract() على بيانات الطلب يسمح للمهاجم بالكتابة فوق أي متغير محلي.",
                 "اقرأ الحقول المحددة التي تحتاجها بدلاً من استدعاء extract()."),
+    "CWE-322": ("Key Exchange without Entity Authentication", "A02",
+                "A client configured to accept an unverified peer key can establish an encrypted connection to the wrong server.",
+                "Verify the peer against a trusted host-key store or a previously verified public key.",
+                "قد ينشئ العميل الذي يقبل مفتاحاً غير موثّق اتصالاً مشفّراً بخادم آخر.",
+                "تحقّق من مفتاح الخادم باستخدام سجلّ مفاتيح موثوق أو مفتاح عام سبق التحقق منه."),
     "CWE-319": ("Cleartext Transmission of Sensitive Information", "A02",
                 "Encryption of a connection is switched off or optional, so data and credentials can be read on the network.",
                 "Require encryption (TLS) for the connection and reject unencrypted fallbacks.",
@@ -360,6 +365,11 @@ _KB = {
                 "Do not log secrets or personal data; remove debug logging (print, debugPrint, Log.d) from release builds or mask the values first.",
                 "تُكتب كلمات مرور أو رموز أو بيانات شخصية في السجلات، حيث يمكن أن تقرأها أدوات أخرى أو تقارير الأعطال أو أي شخص يصل إلى سجلات الجهاز.",
                 "لا تسجّل الأسرار أو البيانات الشخصية؛ احذف رسائل التصحيح (print و debugPrint و Log.d) من نسخ الإصدار أو أخفِ القيم قبل تسجيلها."),
+    "CWE-548": ("Exposure of Information Through Directory Listing", "A01",
+                "The web server lists the files of a folder to anyone who opens it, so backups, configuration files and private uploads can be found and downloaded.",
+                "Turn directory listing off (no serve-index or autoindex in production) and serve only the files that are meant to be public.",
+                "يعرض خادم الويب قائمة ملفات المجلد لأي شخص يفتحه، فيمكن العثور على النسخ الاحتياطية وملفات الإعداد والملفات المرفوعة الخاصة وتنزيلها.",
+                "عطّل عرض محتويات المجلدات (لا serve-index ولا autoindex في الإنتاج) وقدّم فقط الملفات المقصود نشرها."),
     "CWE-552": ("Files or Directories Accessible to External Parties", "A01",
                 "Files or folders of the application can be reached by other apps or users, for example a FileProvider that shares a whole storage root or iOS file sharing of the Documents folder.",
                 "Share only dedicated folders that hold non-sensitive files, and keep private data in internal app storage that is never shared.",
@@ -450,7 +460,7 @@ _MOBILE_ROWS = (
     ("M3", "MASVS-PLATFORM", (939,)),            # a deep link that acts without authorization
     ("M4", "MASVS-CODE", (89, 78, 22, 94, 95, 601, 643, 943, 90, 98, 1336, 502, 611)),
     ("M4", "MASVS-PLATFORM", (79, 749)),
-    ("M5", "MASVS-NETWORK", (295, 319, 829)),    # 829: a script loaded over plain HTTP
+    ("M5", "MASVS-NETWORK", (295, 319, 322, 829)),    # 829: a script loaded over plain HTTP
     ("M6", "MASVS-PRIVACY", (200, 359)),
     ("M7", "MASVS-RESILIENCE", (693, 489, 215)),
     ("M8", "MASVS-PLATFORM", (1188, 926, 1021, 250, 732, 276, 942, 614, 1004)),

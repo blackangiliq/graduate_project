@@ -228,3 +228,327 @@
   pattern: '\bTwig_Loader_String\b|->createTemplate\s*\(\s*\$'
   message: A template built from user text can run code on the server.
   fix: Load templates from files only and pass user values as variables.
+
+# ---- Laravel. Request input is $request->input()/query()/get()/all(), a dynamic property
+# ($request->name), request('name'), Request::input() or Input::get(). Blade templates
+# (*.blade.php) are PHP files.
+- id: PHP-LARAVEL-SQLI-001
+  title: Laravel raw SQL built with request input
+  languages: [php]
+  cwe: CWE-89
+  severity: critical
+  confidence: 0.8
+  pattern: '(?:\bDB::(?:raw|select|selectOne|statement|unprepared|insert|update|delete|affectingStatement|cursor)|(?:->|::)\s*(?:whereRaw|orWhereRaw|selectRaw|orderByRaw|havingRaw|orHavingRaw|groupByRaw|fromRaw|joinRaw))\s*\(\s*(?:"(?:[^"\\\n]|\\.){0,300}?\{?\$(?:request->|_(?:GET|POST|REQUEST|COOKIE)\b)|(["''])(?:(?!\1)[^\\\n]|\\.){0,300}\1\s*\.\s*(?:\$request->|request\s*\(|Request::(?:input|get|query)\s*\(|Input::get\s*\(|\$_(?:GET|POST|REQUEST|COOKIE)\b)|\$request->|request\s*\(|Request::(?:input|get|query)\s*\(|Input::get\s*\(|\$_(?:GET|POST|REQUEST|COOKIE)\b)'
+  message: The raw expression bypasses the query builder's parameter binding, so a quote or SQL keyword in the request value changes the statement.
+  fix: Put a ? placeholder in the raw SQL and pass the value in the bindings array (whereRaw('name = ?', [$name])), or use where().
+  examples_vulnerable:
+    - '$users = DB::select("SELECT * FROM users WHERE email = ''{$request->input(''email'')}''");'
+    - '$posts = Post::whereRaw(''title LIKE "%'' . $request->q . ''%"'')->get();'
+    - '$rows = DB::table(''orders'')->orderByRaw($request->input(''sort''))->get();'
+    - '$total = DB::raw(''SUM('' . request(''column'') . '')'');'
+  examples_safe:
+    - '$posts = Post::whereRaw(''title LIKE ?'', [''%'' . $request->q . ''%''])->get();'
+    - '$users = DB::select(''SELECT * FROM users WHERE email = ?'', [$request->input(''email'')]);'
+    - '$rows = DB::table(''orders'')->orderBy($request->input(''sort''))->get();'
+
+- id: PHP-LARAVEL-SQLI-002
+  title: Laravel raw SQL built from a traced variable
+  languages: [php]
+  cwe: CWE-89
+  severity: high
+  confidence: 0.6
+  requires_taint: true
+  pattern: '(?:\bDB::(?:raw|select|selectOne|statement|unprepared|insert|update|delete|affectingStatement|cursor)|(?:->|::)\s*(?:whereRaw|orWhereRaw|selectRaw|orderByRaw|havingRaw|orHavingRaw|groupByRaw|fromRaw|joinRaw))\s*\(\s*(?:"(?:[^"\\\n]|\\.){0,300}?\{?\$[A-Za-z_]|(["''])(?:(?!\1)[^\\\n]|\\.){0,300}\1\s*\.\s*\$[A-Za-z_]|\$[A-Za-z_]\w*\s*[.,)])'
+  exclude: '\$request->|\brequest\s*\(|\bRequest::|\bInput::|\$_(?:GET|POST|REQUEST|COOKIE)\b'
+  message: The raw SQL text contains a variable that was read from the request in the lines above.
+  fix: Use ? placeholders with a bindings array, and check column names for orderByRaw against an allow-list.
+  examples_vulnerable:
+    - '$users = DB::select("SELECT * FROM users WHERE name = ''$name''");'
+    - '$items = Item::orderByRaw($sort)->get();'
+  examples_safe:
+    - '$users = DB::select(''SELECT * FROM users WHERE name = ?'', [$name]);'
+    - '$items = Item::orderByRaw(''created_at DESC'')->get();'
+
+- id: PHP-LARAVEL-MASS-001
+  title: Eloquent model filled with every request field
+  languages: [php]
+  cwe: CWE-915
+  severity: medium
+  confidence: 0.5
+  pattern: '(?:::|->)\s*(?:create|update|fill|firstOrCreate|firstOrNew|updateOrCreate|insert)\s*\(\s*(?:\[[^\]]{0,200}\]\s*,\s*)?(?:\$request->(?:all|input|post|except)\s*\(|request\s*\(\s*\)\s*->\s*(?:all|input|post|except)\s*\(|Request::(?:all|except)\s*\(|Input::all\s*\()(?:\s*\)|\s*\[?\s*["'']_token["'']\s*\]?\s*\))'
+  message: Every field the user sends is written to the model; only $fillable stands between the request and columns such as is_admin or role.
+  fix: Pass only validated fields ($request->validated() or $request->only([...])) and keep $fillable narrow.
+  examples_vulnerable:
+    - '$user = User::create($request->all());'
+    - '$post->update($request->except(''_token''));'
+    - '$order = Order::updateOrCreate([''id'' => $id], request()->all());'
+  examples_safe:
+    - '$user = User::create($request->validated());'
+    - '$post->update($request->only([''title'', ''body'']));'
+    - '$user->update([''name'' => $request->input(''name'')]);'
+
+- id: PHP-LARAVEL-MASS-002
+  title: Eloquent mass-assignment protection switched off
+  languages: [php]
+  cwe: CWE-915
+  severity: medium
+  confidence: 0.6
+  pattern: '\$guarded\s*=\s*\[\s*\]|(?:::|->)\s*force(?:Fill|Create)\s*\(\s*(?:\$request->(?:all|input|post|except)\s*\(|request\s*\(\s*\)\s*->\s*(?:all|input|post|except)\s*\(|Request::(?:all|except)\s*\(|Input::all\s*\()'
+  message: With $guarded = [] or forceFill/forceCreate any attribute the request names is written, including role, is_admin or owner columns.
+  fix: Declare $fillable with the columns users may set and fill models from validated input.
+  examples_vulnerable:
+    - '    protected $guarded = [];'
+    - '$user->forceFill($request->all())->save();'
+  examples_safe:
+    - '    protected $guarded = [''id'', ''is_admin''];'
+    - '$user->forceFill([''password'' => Hash::make($password)])->save();'
+
+- id: PHP-LARAVEL-XSS-001
+  title: Blade prints request input without escaping
+  languages: [php]
+  files: ['*.blade.php']
+  cwe: CWE-79
+  severity: high
+  confidence: 0.85
+  pattern: '\{!!\s*(?:\$request->|request\s*\(|old\s*\(|Request::(?:input|get|query)\s*\(|Input::get\s*\(|\$_(?:GET|POST|REQUEST|COOKIE|SERVER)\b)'
+  message: '{!! !!} writes the value as raw HTML; a request value or old() input there runs as script in the page.'
+  fix: 'Use {{ }} (it escapes HTML), or clean the HTML with a sanitizer such as HTMLPurifier first.'
+  examples_vulnerable:
+    - '<p>Results for {!! request(''q'') !!}</p>'
+    - '<input name="email" value="{!! old(''email'') !!}">'
+  examples_safe:
+    - '<p>Results for {{ request(''q'') }}</p>'
+    - '<input name="email" value="{{ old(''email'') }}">'
+
+- id: PHP-LARAVEL-XSS-002
+  title: Blade prints a variable without escaping
+  languages: [php]
+  files: ['*.blade.php']
+  cwe: CWE-79
+  severity: medium
+  confidence: 0.45
+  pattern: '\{!!\s*\$(?!errors\b|slot\b|__env\b|attributes\b|request\b|_(?:GET|POST|REQUEST|COOKIE|SERVER)\b)[A-Za-z_]'
+  exclude: '->\s*(?:links|render|toHtml|appends)\s*\('
+  message: '{!! !!} skips HTML escaping; if any part of the value comes from a user, it can carry script.'
+  fix: 'Use {{ }}, or sanitize stored HTML (HTMLPurifier) before printing it with {!! !!}.'
+  examples_vulnerable:
+    - '<div class="comment">{!! $comment->body !!}</div>'
+    - '{!! $bio !!}'
+  examples_safe:
+    - '<div class="comment">{{ $comment->body }}</div>'
+    - '{!! $users->links() !!}'
+    - '{!! csrf_field() !!}'
+
+- id: PHP-LARAVEL-XSS-003
+  title: Laravel request input echoed or returned as HTML
+  languages: [php]
+  cwe: CWE-79
+  severity: high
+  confidence: 0.65
+  pattern: '(?:\b(?:echo|print)\b[^;]{0,200}?|\bresponse\s*\(\s*(?:["''][^"'';]{0,200}["'']\s*\.\s*)?)(?:\$request->(?:input|query|get|post|header|cookie)\s*\(|\$request->[a-z_]\w*\b(?!\s*(?:\(|->))|request\s*\(\s*["'']|Request::(?:input|get|query)\s*\(|Input::get\s*\()'
+  exclude: '\be\s*\(|htmlspecialchars|htmlentities|strip_tags|intval\s*\(|json_encode|\(int\)|->json\s*\('
+  message: A string response is sent as text/html, so the request value is rendered as HTML and can carry script.
+  fix: Escape the value with e() or return it through a Blade view with {{ }}, or answer with response()->json().
+  examples_vulnerable:
+    - 'echo "Hello " . $request->input(''name'');'
+    - 'return response(''<h1>'' . $request->name . ''</h1>'');'
+  examples_safe:
+    - 'return response(''<h1>'' . e($request->name) . ''</h1>'');'
+    - 'return response()->json([''name'' => $request->input(''name'')]);'
+
+- id: PHP-LARAVEL-PATH-001
+  title: Laravel file download or storage path taken from the request
+  languages: [php]
+  cwe: CWE-22
+  severity: high
+  confidence: 0.75
+  pattern: '(?:\bresponse\s*\(\s*\)\s*->\s*(?:download|file)|\bStorage::(?:disk\s*\([^()]{0,60}\)\s*->\s*)?(?:download|get|path|delete|readStream|response|move|copy)|\bFile::(?:get|delete|copy|move|lines)|\bResponse::download)\s*\([^;]{0,200}?(?:\$request->|request\s*\(|Request::(?:input|get|query)\s*\(|Input::get\s*\(|\$_(?:GET|POST|REQUEST|COOKIE)\b)'
+  exclude: '\bbasename\s*\(|->hashName\s*\(|Str::(?:slug|uuid|random)\s*\(|\$request->(?:file|hasFile|allFiles)\s*\('
+  message: A file name from the request can contain ../ and reach files outside the storage folder, such as .env or other users' uploads.
+  fix: Look the file up by an id the user is allowed to see, or use basename() and check the resolved path stays in the folder.
+  examples_vulnerable:
+    - 'return response()->download(storage_path(''app/reports/'' . $request->input(''file'')));'
+    - 'return Storage::disk(''local'')->download($request->path);'
+  examples_safe:
+    - 'return response()->download(storage_path(''app/reports/'' . basename($request->input(''file''))));'
+    - 'return Storage::disk(''local'')->download($report->path);'
+
+- id: PHP-LARAVEL-PATH-002
+  title: Laravel file download path built from a traced variable
+  languages: [php]
+  cwe: CWE-22
+  severity: high
+  confidence: 0.6
+  requires_taint: true
+  pattern: '(?:\bresponse\s*\(\s*\)\s*->\s*(?:download|file)|\bStorage::(?:disk\s*\([^()]{0,60}\)\s*->\s*)?(?:download|get|delete|readStream)|\bFile::(?:get|delete|lines))\s*\(\s*(?:(?:storage_path|public_path|base_path|resource_path)\s*\(\s*)?(?:\$\w+|["''][^"'']{0,100}["'']\s*\.\s*\$\w+|"[^"$]{0,100}\{?\$\w+)'
+  exclude: '\$request->|\brequest\s*\(|\bRequest::|\bInput::|\$_(?:GET|POST|REQUEST|COOKIE)\b|\bbasename\s*\('
+  message: The file path is built from a value that was read from the request in the lines above.
+  fix: Use basename() or look the file up by id, and check the resolved path stays inside the folder.
+  examples_vulnerable:
+    - 'return response()->download(storage_path(''app/'' . $name));'
+    - 'return Storage::download($path);'
+  examples_safe:
+    - 'return response()->download(storage_path(''app/manual.pdf''));'
+    - 'return Storage::download(''reports/summary.pdf'');'
+
+- id: PHP-LARAVEL-REDIRECT-001
+  title: Laravel redirect to a URL taken from the request
+  languages: [php]
+  cwe: CWE-601
+  severity: medium
+  confidence: 0.7
+  pattern: '\b(?:redirect\s*\(\s*\)\s*->\s*(?:away|to)|Redirect::(?:to|away)|redirect)\s*\(\s*(?:\$request->|request\s*\(|Request::(?:input|get|query)\s*\(|Input::get\s*\(|\$_(?:GET|POST|REQUEST)\b)'
+  exclude: '\$request->(?:path|url|fullUrl|root|fullUrlWithQuery|fullUrlWithoutQuery)\s*\('
+  message: The target address comes from the request, so a link to this route can send the user to any site (a phishing page that looks like a step of this one).
+  fix: Redirect to named routes or relative paths, or check the host against an allow-list; redirect()->intended() keeps the target in the session.
+  examples_vulnerable:
+    - 'return redirect()->away($request->input(''return_url''));'
+    - 'return redirect($request->query(''next''));'
+  examples_safe:
+    - 'return redirect()->route(''dashboard'');'
+    - 'return redirect()->to($request->fullUrlWithQuery([''page'' => 2]));'
+
+- id: PHP-LARAVEL-REDIRECT-002
+  title: Laravel redirect to a traced variable
+  languages: [php]
+  cwe: CWE-601
+  severity: medium
+  confidence: 0.6
+  requires_taint: true
+  pattern: '\b(?:redirect\s*\(\s*\)\s*->\s*(?:away|to)|Redirect::(?:to|away)|redirect)\s*\(\s*\$\w+\s*[,)]'
+  exclude: '\$request->|\brequest\s*\(|\bRequest::|\bInput::'
+  message: The redirect target was read from the request in the lines above.
+  fix: Redirect only to relative paths or named routes, or check the host against an allow-list.
+  examples_vulnerable:
+    - 'return redirect()->away($url);'
+    - 'return Redirect::to($next);'
+  examples_safe:
+    - 'return redirect()->away(''https://status.example.com'');'
+    - 'return redirect()->route(''home'');'
+
+- id: PHP-LARAVEL-CSRF-001
+  title: CSRF protection switched off for every route
+  languages: [php]
+  cwe: CWE-352
+  severity: high
+  confidence: 0.8
+  pattern: '\$except\s*=\s*\[[^\]]{0,200}?["'']/?\*["'']|\bvalidateCsrfTokens\s*\(\s*except\s*:\s*\[[^\]]{0,200}?["'']/?\*["'']'
+  near: '\bVerifyCsrfToken\b|\bValidateCsrfToken\b|\bvalidateCsrfTokens\b'
+  within: 30
+  message: 'An exception of ''*'' makes the CSRF middleware accept every form post, so another site can submit actions in the name of a signed-in user.'
+  fix: 'List only the specific routes that use another protection (for example signed webhooks), never ''*''.'
+  examples_vulnerable:
+    - '    protected $except = [''*''];'
+    - '$middleware->validateCsrfTokens(except: [''*'']);'
+  examples_safe:
+    - '    protected $except = [''stripe/webhook''];'
+    - '$middleware->validateCsrfTokens(except: [''api/*'']);'
+
+- id: PHP-LARAVEL-UPLOAD-001
+  title: Upload stored under the client's file name or extension
+  languages: [php]
+  cwe: CWE-434
+  severity: high
+  confidence: 0.55
+  pattern: '(?:->|::)\s*(?:move|storeAs|storePubliclyAs|putFileAs)\s*\('
+  exclude: '->hashName\s*\(|->extension\s*\(|->guessExtension\s*\('
+  near: '\bgetClientOriginal(?:Name|Extension)\s*\('
+  within: 3
+  message: The client chooses the stored name and extension, so a file named shell.php can be placed in a public folder and run.
+  fix: Store with $file->store() or a generated name and the extension from $file->extension(), and validate with mimes:.
+  examples_vulnerable:
+    - '$request->file(''avatar'')->move(public_path(''uploads''), $request->file(''avatar'')->getClientOriginalName());'
+    - '$path = $file->storeAs(''public/docs'', $file->getClientOriginalName());'
+  examples_safe:
+    - '$path = $file->store(''public/docs'');'
+    - '$path = $file->storeAs(''public/docs'', $file->hashName());'
+
+- id: PHP-LARAVEL-CORS-001
+  title: Laravel CORS allows every origin with credentials
+  languages: [php]
+  files: ['**/config/cors.php']
+  cwe: CWE-942
+  severity: high
+  confidence: 0.75
+  pattern: '["'']allowed_origins["'']\s*=>\s*\[\s*["'']\*["'']\s*\]'
+  near: '["'']supports_credentials["'']\s*=>\s*true\b'
+  within: 30
+  message: With allowed_origins ['*'] and supports_credentials true the CORS middleware echoes any Origin and allows cookies, so every web site can read this API with the visitor's session.
+  fix: List the front-end origins in allowed_origins, or keep supports_credentials false.
+  examples_vulnerable:
+    - '    ''allowed_origins'' => [''*''],'
+    - '"allowed_origins" => ["*"],'
+  examples_safe:
+    - '    ''allowed_origins'' => [''https://app.example.com''],'
+    - '    ''allowed_origins'' => [env(''FRONTEND_URL'')],'
+
+- id: PHP-LARAVEL-DEBUG-001
+  title: Laravel debug mode switched on in config/app.php
+  languages: [php]
+  files: ['**/config/app.php']
+  cwe: CWE-489
+  severity: medium
+  confidence: 0.7
+  pattern: '["'']debug["'']\s*=>\s*(?:\(bool\)\s*)?(?:true\b|env\s*\(\s*["'']APP_DEBUG["'']\s*,\s*true\s*\))'
+  message: In debug mode Laravel shows stack traces with source code, queries and environment values (keys and passwords) to anyone who triggers an error.
+  fix: "Use 'debug' => (bool) env('APP_DEBUG', false) and set APP_DEBUG=false in production."
+  examples_vulnerable:
+    - '    ''debug'' => true,'
+    - '    ''debug'' => (bool) env(''APP_DEBUG'', true),'
+  examples_safe:
+    - '    ''debug'' => (bool) env(''APP_DEBUG'', false),'
+    - '    ''debug'' => env(''APP_DEBUG''),'
+
+- id: PHP-LARAVEL-SECRET-001
+  kind: secret
+  title: Laravel application key written in config/app.php
+  languages: [php]
+  files: ['**/config/app.php']
+  cwe: CWE-798
+  severity: high
+  confidence: 0.8
+  pattern: '(?:["'']key["'']\s*=>\s*|\benv\s*\(\s*["'']APP_KEY["'']\s*,\s*)["'']((?:base64:)?[A-Za-z0-9+/=_-]{16,120})["'']'
+  keywords: ['key']
+  entropy: 3.0
+  message: APP_KEY encrypts and signs cookies and sessions; anyone with the source can forge them (and on older Laravel versions run code through cookie deserialization).
+  fix: Rotate the key with php artisan key:generate and read it only from the environment ('key' => env('APP_KEY')).
+  examples_vulnerable:
+    - '    ''key'' => ''base64:Qm9ndXNLZXlGb3JUZXN0aW5nT25seTEyMzQ1Njc4OTA='','
+    - '    ''key'' => env(''APP_KEY'', ''Xk82JqLmN3pWz7RtYv5Hc9Ad''),'
+  examples_safe:
+    - '    ''key'' => env(''APP_KEY''),'
+    - '    ''cipher'' => ''AES-256-CBC'','
+
+- id: PHP-LARAVEL-CMDI-001
+  title: Laravel Process command built from traced input
+  languages: [php]
+  cwe: CWE-78
+  severity: critical
+  confidence: 0.6
+  requires_taint: true
+  pattern: '\bProcess::(?:\w+\s*\((?:[^()\n]|\([^()\n]{0,40}\)){0,80}\)\s*->\s*){0,3}(?:run|start|command|fromShellCommandline)\s*\(\s*(?:"[^"\n]{0,300}?\$|(["''])[^"''\n]{0,300}?\1\s*\.\s*\$|\$\w+\s*[.)])'
+  message: A command given to Process as one string runs through the shell, so a request value inside it can add commands with ; | or $( ).
+  fix: Pass the command as an array (Process::run(['git', 'log', $ref])) and validate each value.
+  examples_vulnerable:
+    - '$result = Process::run("ping -c 1 {$host}");'
+    - '$result = Process::path(base_path())->run(''git log '' . $ref);'
+  examples_safe:
+    - '$result = Process::run([''ping'', ''-c'', ''1'', $host]);'
+    - '$result = Process::run(''php artisan queue:restart'');'
+
+- id: PHP-LARAVEL-SSRF-001
+  title: Laravel HTTP client calls a URL traced to the request
+  languages: [php]
+  cwe: CWE-918
+  severity: high
+  confidence: 0.6
+  requires_taint: true
+  pattern: '\bHttp::(?:\w+\s*\((?:[^()\n]|\([^()\n]{0,40}\)){0,100}\)\s*->\s*){0,4}(?:get|post|put|patch|delete|head)\s*\(\s*(?:\$\w+\s*[,)]|"\{?\$|\$request->|request\s*\()'
+  message: The server sends a request to an address the user chose, which can reach internal services and the cloud metadata endpoint.
+  fix: Allow only known hosts and https, and block private and link-local addresses before calling Http::get().
+  examples_vulnerable:
+    - '$response = Http::get($url);'
+    - '$response = Http::timeout(5)->get($request->input(''webhook''));'
+  examples_safe:
+    - '$response = Http::get(''https://api.example.com/rates'');'
+    - '$response = Http::withToken($token)->get("https://api.example.com/users/{$id}");'

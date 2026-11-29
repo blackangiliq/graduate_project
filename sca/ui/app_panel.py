@@ -7,13 +7,22 @@ source project have different ones, and a scan saved by an older version has non
 """
 from __future__ import annotations
 
+import inspect
 import re
-from typing import Any, Callable, Dict, List, Mapping
+from typing import Any, Callable, Dict, List, Mapping, Optional, get_args
 
 import pandas as pd
 import streamlit as st
+from streamlit.elements import arrow
+
+from ..walker import strip_bidi
 
 Text = Callable[[str], str]
+ApiLocation = Callable[[str, Optional[Mapping[str, Any]], Any], None]
+TABLE_SELECTION = "on_select" in inspect.signature(st.dataframe).parameters
+# Streamlit added individual cell selection after its initial row selection support.
+SINGLE_SELECTION_MODE = ("single-cell" if "single-cell" in get_args(getattr(arrow, "SelectionMode", None))
+                         else "single-row")
 
 PROJECT_KINDS = ("flutter-project", "android-project")
 # Values the loaders and checks write into the facts, and the English text shown for them
@@ -82,6 +91,40 @@ def render(facts: Mapping[str, Any], t: Text, ltr: Text, wide: Dict) -> None:
                                                        _sdk(facts.get("target_sdk")))))
     for column, (label, value) in zip(st.columns(len(metrics)), metrics):
         column.metric(label, value)
+    members = facts.get("apk_members")
+    if members:
+        st.subheader(t("APK files in this scan"))
+        status_names = {"read": t("Read"), "partial": t("Partially read"), "skipped": t("Skipped")}
+        role_names = {"base": t("Base APK"), "split": t("Split APK"), "alternative": t("Alternative APK")}
+        read = sum(item.get("status") == "read" for item in members)
+        st.caption(t("%d of %d APK files read without a reported input limit.") % (read, len(members)))
+        st.dataframe(pd.DataFrame([{
+            t("File"): strip_bidi(str(item.get("name", ""))),
+            t("Package role"): role_names.get(item.get("role"), t("unknown")),
+            t("Status"): status_names.get(item.get("status"), t("unknown")),
+            t("Details"): t(str(item.get("reason") or "")),
+        } for item in members]), hide_index=True, **wide)
+    coverage = facts.get("analysis_coverage") or {}
+    extraction = {label: facts[name] for name, label in (
+        ("native_string_coverage", "Native library string coverage"),
+        ("encoded_literal_coverage", "Base64 literal coverage"),
+        ("complex_resources", "Complex Android resources")) if facts.get(name)}
+    if extraction:
+        with st.expander(t("Extraction coverage")):
+            for label, detail in extraction.items():
+                st.markdown("**%s**" % t(label))
+                st.json(detail, expanded=False)
+            st.caption(t("Read and omitted inputs, decoding budgets and derived-text counts "
+                         "describe coverage; they do not prove that every vulnerability was found."))
+    if coverage.get("pattern_long_lines"):
+        st.info(t("%d long lines exceed the code-pattern analysis limit. Secrets and literal URLs "
+                  "are checked separately; code vulnerability coverage is partial.") % coverage["pattern_long_lines"])
+    java = facts.get("java_decompilation") or {}
+    if java:
+        st.caption(t("JADX loaded %d files. Scope: the base APK's manifest package and declared "
+                     "components; limits: %d files and %d seconds. Other DEX contents are still "
+                     "examined as extracted strings.") % (java.get("loaded_files", 0),
+                     java.get("file_limit", 0), java.get("time_limit_seconds", 0)))
     notes = [_sdk_note(str(facts[key]), t) for key in ("min_sdk_note", "target_sdk_note")
              if facts.get(key)]
     if notes:
@@ -169,12 +212,21 @@ def alert_text(alert: Mapping[str, Any], t: Text) -> str:
     return t(template) % values
 
 
-def render_apis(apis: Mapping[str, Any], t: Text, ltr: Text, wide: Dict) -> None:
+def render_apis(apis: Mapping[str, Any], t: Text, ltr: Text, wide: Dict,
+                key_locations: Optional[Callable[
+                    [List[Mapping[str, Any]], Optional[int], Any], None]] = None,
+                api_location: Optional[ApiLocation] = None, scan_key: str = ""
+                ) -> None:
     """Draw the API and key inventory (call it inside an expander)."""
     summary = apis.get("summary") if isinstance(apis.get("summary"), Mapping) else {}
-    st.caption(t("Every server address, API call, API path and key the analyzer found, with "
-                 "the file and line of each place. Keys are masked. Nothing was contacted: "
-                 "the addresses are only read."))
+    values_visible = bool(apis.get("values_visible"))
+    if values_visible:
+        st.caption(t("Addresses, API calls, paths and keys observed in the scanned files, with "
+                     "their recorded locations. Values are shown in full. No service was contacted."))
+    else:
+        st.caption(t("Every server address, API call, API path and key the analyzer found, with "
+                     "the file and line of each place. Keys are masked. Nothing was contacted: "
+                     "the addresses are only read."))
     metrics = [(t("Server addresses"), summary.get("endpoints", 0)),
                (t("Hosts"), summary.get("hosts", 0)),
                (t("Without TLS"), summary.get("cleartext", 0)),
@@ -192,7 +244,7 @@ def render_apis(apis: Mapping[str, Any], t: Text, ltr: Text, wide: Dict) -> None
         for alert in alerts:
             show.get(str(alert.get("level")), st.info)(alert_text(alert, t))
     else:
-        st.success(t("No alerts: no keys, unencrypted addresses or test servers were found."))
+        st.caption(t("No inventory alerts at the current thresholds."))
 
     keys = [k for k in apis.get("keys") or [] if isinstance(k, Mapping) and not k.get("dismissed")]
     endpoints = [e for e in apis.get("endpoints") or [] if isinstance(e, Mapping)]
@@ -201,14 +253,25 @@ def render_apis(apis: Mapping[str, Any], t: Text, ltr: Text, wide: Dict) -> None
     paths = [p for p in apis.get("paths") or [] if isinstance(p, Mapping)]
     config = [c for c in apis.get("config") or [] if isinstance(c, Mapping)]
     env = [e for e in apis.get("env") or [] if isinstance(e, Mapping)]
-    tabs = st.tabs([t("Keys (%d)") % len(keys), t("Server addresses (%d)") % len(endpoints),
+    tabs = st.tabs([t("Server addresses (%d)") % len(endpoints), t("Keys (%d)") % len(keys),
                     t("Hosts (%d)") % len(hosts), t("API calls (%d)") % len(calls),
                     t("API paths (%d)") % len(paths), t("Service IDs (%d)") % len(config),
                     t(".env entries (%d)") % len(env)])
     with tabs[0]:
-        _key_rows(keys, t, wide)
+        if any(e.get("requires_runtime_resolution") for e in endpoints):
+            st.caption(t("URL templates are shown exactly as stored, including placeholders. "
+                         "Their final addresses require runtime values; finding a literal "
+                         "does not prove a network request occurred."))
+        _api_rows("endpoints", endpoints, _endpoint_rows(endpoints, t), t, wide, api_location, scan_key)
     with tabs[1]:
-        _endpoint_rows(endpoints, t, wide)
+        if key_locations is not None and keys:
+            key_table, preview = st.columns([3, 2])
+            with key_table:
+                selected = _key_rows(keys, t, wide, selectable=True, values_visible=values_visible,
+                                     scan_key=scan_key)
+                key_locations(keys, selected, preview)
+        else:
+            _key_rows(keys, t, wide, values_visible=values_visible, scan_key=scan_key)
     with tabs[2]:
         _rows([{t("Host"): str(h.get("host", "")), t("Service provider"): t(str(h.get("service") or "-")),
                 t("Kind"): t(CATEGORIES.get(str(h.get("category")), str(h.get("category", "")))),
@@ -216,23 +279,30 @@ def render_apis(apis: Mapping[str, Any], t: Text, ltr: Text, wide: Dict) -> None
                 t("Without TLS"): yes_no(h.get("cleartext"), t),
                 t("Alerts"): _alert_labels(h.get("alerts"), t)} for h in hosts], t, wide)
     with tabs[3]:
-        st.caption(t("Calls of HTTP, WebSocket and GraphQL clients in the code. A release build "
-                     "keeps no code text, so for it see the addresses and API paths."))
-        _rows([{t("Method"): str(c.get("method", "")), t("Target"): str(c.get("target", "")),
-                t("Kind"): t(CALL_KINDS.get(str(c.get("kind")), str(c.get("kind", "")))),
-                t("Place"): "%s:%s" % (c.get("file", ""), c.get("line", ""))} for c in calls],
-              t, wide)
+        st.caption(t("Calls found in source or decompiled code. Some compiled apps only expose "
+                     "address and path strings."))
+        call_rows = [{t("Method"): str(c.get("method", "")), t("Target"): str(c.get("target", "")),
+                      t("Kind"): t(CALL_KINDS.get(str(c.get("kind")), str(c.get("kind", "")))),
+                      t("Place"): places({"locations": [c]})} for c in calls]
+        _api_rows("calls", calls, call_rows, t, wide, api_location, scan_key)
     with tabs[4]:
         st.caption(t("Parts of addresses kept as texts, such as /api/v1/login: a compiled app "
                      "keeps them even when the full address is put together at run time."))
-        _rows([{t("Path"): str(p.get("path", "")), t("Alerts"): _alert_labels(p.get("alerts"), t),
-                t("Places"): places(p)} for p in paths], t, wide)
+        path_rows = [{t("Path"): str(p.get("path", "")), t("Alerts"): _alert_labels(p.get("alerts"), t),
+                      t("Places"): places(p)} for p in paths]
+        _api_rows("paths", paths, path_rows, t, wide, api_location, scan_key)
     with tabs[5]:
-        _config_rows(apis, config, t, wide)
+        _config_rows(apis, config, t, wide, api_location, scan_key)
     with tabs[6]:
-        _rows([{t("File"): str(e.get("file", "")), t("Line"): e.get("line", ""),
-                t("Name"): str(e.get("name", "")), t("Value"): str(e.get("value", "")),
-                t("Secret"): yes_no(e.get("secret"), t)} for e in env], t, wide)
+        _api_rows("env", env,
+                  [{t("File"): str(e.get("file", "")), t("Line"): e.get("line", ""),
+                    t("Name"): str(e.get("name", "")), t("Value"): str(e.get("value", "")),
+                    t("Secret"): yes_no(e.get("secret"), t)} for e in env], t, wide, api_location,
+                  scan_key)
+    coverage = apis.get("coverage") or {}
+    if coverage.get("context_lines_skipped"):
+        st.info(t("%d long code lines were checked for literal URLs, but their API call expressions "
+                  "could not be fully analyzed.") % coverage["context_lines_skipped"])
     truncated = apis.get("truncated")
     if isinstance(truncated, Mapping) and truncated:
         st.caption(t("Lists were cut to keep the report small: %s.") % ", ".join(
@@ -255,38 +325,143 @@ def _alert_labels(codes: Any, t: Text) -> str:
     return ", ".join(t(ALERT_LABELS.get(str(c), str(c))) for c in codes or []) or "-"
 
 
-def _key_rows(keys: List[Mapping[str, Any]], t: Text, wide: Dict) -> None:
-    if not keys:
+def selected_table_row(state: Mapping) -> Optional[int]:
+    selection = state["selection"]
+    cells = selection.get("cells", [])
+    return cells[0][0] if cells else next(iter(selection.get("rows", [])), None)
+
+
+def _selectable_table(rows: List[Dict[str, Any]], wide: Dict, key: str) -> Optional[int]:
+    state = st.dataframe(pd.DataFrame(rows), hide_index=True, on_select="rerun",
+                         selection_mode=SINGLE_SELECTION_MODE, key=key, **wide)
+    return selected_table_row(state)
+
+
+def _api_rows(kind: str, items: List[Mapping[str, Any]], rows: List[Dict[str, Any]], t: Text,
+              wide: Dict, location: Optional[ApiLocation], scan_key: str = "") -> None:
+    if not rows:
         st.caption(t("None."))
         return
-    st.caption(t("Keys, tokens and passwords, masked. A key inside an app package is public: "
-                 "anyone can unpack the app and read it."))
+    if location is None:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, **wide)
+        return
+    table, preview = st.columns([3, 2])
+    # Key the table to the scan, not to id(items[0]): the inventory is rebuilt on every rerun,
+    # so the object id is not stable (and its reuse differs between CPython versions), which
+    # would give the table a new key and drop the selection.
+    key = f"decoded_inventory_{kind}_{scan_key}"
+    remembered = f"{key}_row"
+    with table:
+        if TABLE_SELECTION:
+            index = _selectable_table(rows, wide, key)
+        else:
+            st.dataframe(pd.DataFrame(rows), hide_index=True, **wide)
+            index = st.selectbox(t(LIST_NAMES[kind]), range(len(rows)), index=None, key=key,
+                                 format_func=lambda i: " · ".join(str(v) for v in rows[i].values()))
+    # st.dataframe reports its selection only on the rerun it triggers; a rerun started by the
+    # preview's own controls (the "Recorded locations" dropdown, Browse decoded files) clears it
+    # in some Streamlit versions. Remember the chosen row so the preview keeps showing it.
+    if index is None:
+        index = st.session_state.get(remembered)
+    else:
+        st.session_state[remembered] = index
+    item = items[index] if index is not None and 0 <= index < len(items) else None
+    location(kind, item, preview)
+
+
+def _key_rows(keys: List[Mapping[str, Any]], t: Text, wide: Dict, *, selectable: bool = False,
+              values_visible: bool = False, scan_key: str = ""
+              ) -> Optional[int]:
+    if not keys:
+        st.caption(t("None."))
+        return None
+    if values_visible:
+        st.caption(t("Values are shown in full. The severity reflects the evidence in the scanned "
+                     "files. Service permissions and restrictions require separate verification."))
+    else:
+        st.caption(t("Values are masked. The severity reflects the evidence in the scanned files. "
+                     "Service permissions and restrictions require separate verification."))
+    if values_visible:
+        google_values = list(dict.fromkeys(str(k.get("value", "")) for k in keys
+                                          if re.fullmatch(r"AIza[0-9A-Za-z_-]{35}", str(k.get("value", "")))))
+        if google_values:
+            with st.expander("التحقق المباشر من مفاتيح Google / Live Google key check"):
+                st.caption("طلب قراءة واحد لكل خدمة مختارة؛ قد تستهلك الطلبات حصة أو فوترة. النتيجة تخص هذه الخدمة وشبكة الفاحص فقط؛ لا تثبت غياب جميع القيود. يُرسل المفتاح إلى Google فقط عند الضغط.")
+                chosen = st.selectbox("المفتاح المراد التحقق منه", google_values, key="google_probe_key")
+                from ..google_key_check import SERVICES, check_google_services
+                selected_services = st.multiselect("الخدمات المراد اختبارها", list(SERVICES), default=list(SERVICES), format_func=lambda name: SERVICES[name][0], key="google_probe_services")
+                authorized = st.checkbox("أملك المفتاح أو لدي تصريح لاختباره", key="google_probe_authorized")
+                if st.button("تحقق واعرض رد Google", disabled=not authorized or not selected_services, key="google_probe_run"):
+                    with st.spinner("جارٍ جمع ردود Google…"):
+                        st.session_state["google_probe_result"] = check_google_services(chosen, selected_services)
+                evidence = st.session_state.get("google_probe_result")
+                if evidence:
+                    import hashlib
+                    if evidence.get("key_sha256") == hashlib.sha256(chosen.encode()).hexdigest():
+                        st.warning("لا يوجد حكم عام بأن المفتاح آمن؛ نجاح أو رفض الطلب يخص العملية والوقت والشبكة المختبرة فقط.")
+                        for entry in evidence.get("results", [evidence]):
+                            with st.expander(entry["service"] + " — " + entry["outcome"], expanded=True):
+                                st.write(entry.get("reason") or entry.get("interpretation") or entry.get("transport_error"))
+                                st.json(entry)
+                        import json
+                        st.download_button("تنزيل دليل التحقق JSON", json.dumps(evidence, ensure_ascii=False, indent=2), file_name="google-verification.json", mime="application/json")
+    if values_visible:
+        from ..token_check import PROVIDERS, detect_provider, check_token
+        other_values = list(dict.fromkeys(str(k.get("value", "")) for k in keys
+                                         if not str(k.get("value", "")).startswith("AIza")))
+        if other_values:
+            with st.expander("التحقق من التوكنات والخدمات الأخرى"):
+                token = st.selectbox("التوكن المراد التحقق منه", other_values, key="service_probe_token")
+                provider = detect_provider(token)
+                if provider is None:
+                    st.info("لم يُختبر: هذا النوع يحتاج مدققًا مخصصًا أو معلومات إضافية. لا تُرسل كلمات المرور أو المفاتيح الخاصة أو JWT العامة إلى خدمة مخمّنة.")
+                else:
+                    st.caption("الوجهة الرسمية: " + PROVIDERS[provider][1])
+                    st.caption("طلب تحقق هوية واحد، دون تعديل بيانات. قد يظهر في سجل الخدمة. الردود قد تحتوي معلومات الحساب؛ الدليل محلي وقابل للتنزيل.")
+                    allowed = st.checkbox("أملك هذا التوكن أو لدي تصريح لاختباره", key="service_probe_authorized")
+                    if st.button("تحقق من الخدمة واعرض الدليل", disabled=not allowed, key="service_probe_run"):
+                        with st.spinner("جارٍ التحقق من الخدمة…"):
+                            st.session_state["service_probe_result"] = check_token(token, provider)
+                    result = st.session_state.get("service_probe_result")
+                    import hashlib
+                    if result and result.get("key_sha256") == hashlib.sha256(token.encode()).hexdigest():
+                        st.warning("رفض الطلب لا يعني أن المفتاح آمن. النتيجة تخص عملية التحقق الحالية فقط.")
+                        st.write(result["outcome"])
+                        st.write(result.get("reason") or result["interpretation"])
+                        st.json(result)
+                        import json
+                        st.download_button("تنزيل دليل الخدمة JSON", json.dumps(result, indent=2, ensure_ascii=False), file_name="service-verification.json", mime="application/json")
     rows = []
     for k in keys:
         claims = k.get("claims") if isinstance(k.get("claims"), Mapping) else {}
         rows.append({
             t("Type"): t(str(k.get("type", ""))), t("Service provider"): t(str(k.get("service", ""))),
-            t("Value (masked)"): str(k.get("value") or "-"),
+            t("Value") if values_visible else t("Value (masked)"): str(k.get("value") or "-"),
             t("Severity"): t(str(k.get("severity", "")).capitalize()),
             t("Public by design"): yes_no(k.get("public"), t),
             t("Places"): places(k),
             t("Details"): ", ".join("%s=%s" % item for item in claims.items())
             or str(k.get("used_by") or ""),
             t("What to do"): t(str(k.get("advice_text", "")))})
+    if selectable and TABLE_SELECTION:
+        return _selectable_table(rows[:MAX_ROWS], wide, f"decoded_inventory_keys_{scan_key}")
     _table(rows, wide)
+    return None
 
 
-def _endpoint_rows(endpoints: List[Mapping[str, Any]], t: Text, wide: Dict) -> None:
-    _rows([{t("Address"): str(e.get("url", "")), t("Service provider"): t(str(e.get("service") or "-")),
+def _endpoint_rows(endpoints: List[Mapping[str, Any]], t: Text) -> List[Dict[str, Any]]:
+    return [{t("Address"): str(e.get("url", "")), t("Service provider"): t(str(e.get("service") or "-")),
+            t("Evidence"): t("URL template" if e.get("requires_runtime_resolution") else
+                             "Host literal" if e.get("host_only") else "URL literal"),
             t("Kind"): t(CATEGORIES.get(str(e.get("category")), str(e.get("category", "")))),
             t("TLS"): "-" if e.get("host_only") else yes_no(not e.get("cleartext"), t),
             t("Alerts"): _alert_labels(e.get("alerts"), t),
             t("Times found"): int(e.get("count") or 0), t("Places"): places(e, 3)}
-           for e in endpoints], t, wide)
+            for e in endpoints]
 
 
 def _config_rows(apis: Mapping[str, Any], config: List[Mapping[str, Any]], t: Text,
-                 wide: Dict) -> None:
+                 wide: Dict, api_location: Optional[ApiLocation] = None, scan_key: str = "") -> None:
     firebase = apis.get("firebase")
     if isinstance(firebase, Mapping) and firebase:
         labels = {"project_id": "Firebase project ID", "app_ids": "Firebase app ID",
@@ -297,11 +472,64 @@ def _config_rows(apis: Mapping[str, Any], config: List[Mapping[str, Any]], t: Te
         _table([{t("Fact"): t(labels.get(key, key)),
                  t("Value"): ", ".join(map(str, value)) if isinstance(value, list) else str(value)}
                 for key, value in firebase.items()], wide)
-    st.caption(t("Identifiers of the services the app uses. They are not secrets, but they tell "
-                 "which projects and accounts to check (security rules, key restrictions)."))
-    _rows([{t("Name"): t(str(c.get("label", ""))), t("Value"): str(c.get("value", "")),
-            t("Service provider"): t(str(c.get("service", ""))), t("Places"): places(c)}
-           for c in config], t, wide)
+    with st.expander("فحص حماية Firebase بدون تسجيل دخول"):
+        from ..firebase_check import check_firebase, discover_targets, check_storage_pages, check_discovered_contents
+        import hashlib
+        import json
+        targets = discover_targets(apis)
+        st.caption("تُملأ الموارد والمسارات المكتشفة من التطبيق تلقائيًا. لا نخمّن أسماء موارد أو مسارات مفقودة. قراءات محدودة حسب ميزانية الصفحات؛ دون تسجيل دخول أو توكنات تنزيل أو كتابة.")
+        identity = hashlib.sha256(json.dumps(targets, sort_keys=True).encode()).hexdigest()[:16]
+        selected = st.multiselect("الموارد المكتشفة الجاهزة للفحص", range(len(targets)), default=list(range(min(len(targets), 10))),
+                                  format_func=lambda i: targets[i]["kind"] + " · " + targets[i]["target"] + " / " + targets[i]["path"], key="firebase_auto_" + identity)
+        if targets:
+            st.json(targets)
+        else:
+            st.info("لم يُعثر على عنوان قاعدة بيانات أو bucket أو مسار مستند فعلي. إعدادات تسجيل الدخول العامة وحدها لا تحدد هذه الموارد.")
+        read_content = st.checkbox("تحقق من قراءة بايت واحد من الملفات المكتشفة دون تسجيل دخول", value=True, key="firebase_read_content")
+        max_objects = st.number_input("الحد الأقصى للملفات التي تختبر قراءتها", min_value=1, max_value=20, value=5, key="firebase_object_limit")
+        max_pages = st.number_input("الحد الأقصى لصفحات Storage (ملف واحد لكل صفحة)", min_value=1, max_value=20, value=5, key="firebase_page_limit")
+        st.caption("Storage يستعمل اسم bucket؛ Realtime Database يحتاج عنوانه الفعلي. App ID وSender ID وAPI key ليست بدائل لعنوان قاعدة البيانات.")
+        with st.expander("إضافة مورد أو مسار معروف يدويًا عند الحاجة"):
+            use_manual = st.checkbox("تضمين المورد اليدوي في الفحص", key="firebase_use_manual_" + identity)
+            mode = st.selectbox("العملية", ["rtdb", "storage_list", "storage_metadata", "firestore", "firestore_collection"], key="firebase_check_mode")
+            target = st.text_input("عنوان قاعدة البيانات أو اسم bucket أو project ID النصي", key="firebase_manual_target_" + identity)
+            path = st.text_input("المسار المعروف", key="firebase_manual_path_" + identity)
+        allowed = st.checkbox("أملك موارد Firebase المحددة أو لدي تصريح لفحصها", key="firebase_check_allowed_" + identity)
+        if st.button("افحص الموارد المكتشفة واعرض الدليل", disabled=not allowed or not (selected or (use_manual and target)), key="firebase_check_run"):
+            jobs = [targets[i] for i in selected[:10]]
+            if use_manual and target:
+                jobs.append({"kind": mode, "target": target, "path": path, "source": "User supplied"})
+            results = []
+            with st.spinner("جارٍ فحص الوصول المجهول…"):
+                for job in jobs:
+                    try:
+                        result = (check_storage_pages(job["target"], job["path"], int(max_pages))
+                                  if job["kind"] == "storage_list" else
+                                  check_firebase(job["kind"], job["target"], job["path"]))
+                        result["discovery_source"] = job["source"]
+                        results.append(result)
+                        if read_content and job["kind"] == "storage_list":
+                            results.append(check_discovered_contents(result, int(max_objects)))
+                    except ValueError as error:
+                        results.append({"outcome": "not_tested", "reason": str(error), "target": job["target"]})
+            st.session_state["firebase_auto_result_" + identity] = results
+        results = st.session_state.get("firebase_auto_result_" + identity)
+        if results:
+            st.warning("النتائج تخص العمليات والمسارات المسجلة فقط؛ رفض مسار لا يثبت حماية البقية. اختبار المحتوى يعرض دليلاً منفصلًا لكل ملف؛ لا يختبر الكتابة أو كل المسارات.")
+            for result in results:
+                st.write(result["outcome"])
+                st.json(result)
+            st.download_button("تنزيل دليل حماية Firebase", json.dumps(results, ensure_ascii=False, indent=2), file_name="firebase-access.json", mime="application/json")
+    st.caption(t("Service configuration and credential candidates found in the files. "
+                 "Client identifiers can be public; a name alone does not establish "
+                 "privileges or exploitability. Select a value to inspect its source."))
+    _api_rows("config", config,
+              [{t("Name"): t(str(c.get("label", ""))), t("Value"): str(c.get("value", "")),
+                t("Classification"): t({"credential_candidate": "Credential candidate; review required",
+                                        "sdk_client_identifier": "SDK client identifier"}.get(
+                                            str(c.get("classification", "")), "Service configuration")),
+                t("Service provider"): t(str(c.get("service", ""))), t("Places"): places(c)}
+               for c in config], t, wide, api_location, scan_key)
 
 
 # ------------------------------------------------------------------ values

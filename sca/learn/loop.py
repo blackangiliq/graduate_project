@@ -27,6 +27,7 @@ from ..engines import rules_engine, secrets
 from ..flutter import APP_SUFFIXES, load_app
 from ..flutter.context import ORIGIN_DECODED, ORIGIN_DECOMPILED, ORIGIN_RECOVERED, RULES_ORIGINS
 from ..models import Finding, ScanResult
+from ..splitinput import is_packaged_zip, scan_root
 from ..storage import Storage
 from ..walker import CODE_LANGUAGES, RULE_LANGUAGE, SourceFile, walk_project
 from . import propose, store, validate
@@ -37,10 +38,9 @@ FP_CONFIDENCE = 0.8          # LLM confidence needed to learn an exclusion from 
 
 WEB_CWES = ["CWE-89", "CWE-78", "CWE-79", "CWE-95", "CWE-22", "CWE-502", "CWE-327",
             "CWE-338", "CWE-295", "CWE-601", "CWE-918"]
-NATIVE_CWES = ["CWE-120", "CWE-134", "CWE-78", "CWE-338", "CWE-377"]
-SCRIPT_CWES = ["CWE-78", "CWE-95", "CWE-295", "CWE-732", "CWE-494"]
-BOOTSTRAP_CWES = {"c": NATIVE_CWES, "cpp": NATIVE_CWES, "shell": SCRIPT_CWES,
-                  "powershell": SCRIPT_CWES, "sql": ["CWE-89"]}
+# Android code (Java and Kotlin) also gets the platform weaknesses: WebView, intents, storage
+ANDROID_CWES = WEB_CWES + ["CWE-926", "CWE-749", "CWE-312", "CWE-532", "CWE-319"]
+BOOTSTRAP_CWES = {"java": ANDROID_CWES, "kotlin": ANDROID_CWES}
 # the files of an app package that rules can be learned from and checked against: decoded
 # text, recovered Dart source and decompiled Java (not strings dumps or summaries)
 APP_ORIGINS = (ORIGIN_DECODED, ORIGIN_RECOVERED, ORIGIN_DECOMPILED)
@@ -51,11 +51,13 @@ def load_files(target: str, apk_tools: bool = False) -> List[SourceFile]:
     app package: its decoded, recovered and decompiled files (apk_tools as in the scan, so
     that jadx's earlier output is found again)."""
     path = Path(target).expanduser()
-    if path.is_file() and path.suffix.lower() in APP_SUFFIXES:
-        files = [sf for sf in load_app(path, use_tools=apk_tools).files
-                 if sf.origin in APP_ORIGINS]
-    else:
-        files = list(walk_project(target))
+    with scan_root(path) as root:
+        if root.is_file() and (root.suffix.lower() in APP_SUFFIXES or
+                               root.suffix.lower() == ".zip" and is_packaged_zip(root)):
+            files = [sf for sf in load_app(root, use_tools=apk_tools).files
+                     if sf.origin in APP_ORIGINS]
+        else:
+            files = list(walk_project(str(root)))
     secrets.scan(files)
     return files
 
@@ -88,6 +90,9 @@ def _propose_and_validate(make: Callable[[Optional[Dict[str, Any]]], Dict[str, A
     candidate["status"] = "pending" if candidate["validation"]["passed"] else "rejected_auto"
     if candidate["status"] == "pending" and _exists(storage, candidate):
         return None
+    earlier = storage.get_candidate(candidate["id"])
+    if earlier and earlier.get("status") in ("approved", "rejected"):
+        return None                         # a human decided about this rule already
     storage.save_candidate(candidate)
     return candidate
 
@@ -188,7 +193,7 @@ def coverage_matrix() -> Dict[str, Dict[str, int]]:
         if rule.files:
             continue
         for language in CODE_LANGUAGES:
-            if RULE_LANGUAGE.get(language, language) in rule.languages:
+            if {language, RULE_LANGUAGE.get(language, language)} & set(rule.languages):
                 cwe = canonical(rule.cwe)
                 matrix[language][cwe] = matrix[language].get(cwe, 0) + 1
     return matrix

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="982" viewBox="0 0 1400 982" lang="en">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker><style>text{font-family:'Segoe UI', 'Noto Sans Arabic', 'Noto Sans', Tahoma, Arial, sans-serif} .title{font-size:26px;font-weight:700;fill:#111827;text-anchor:middle} .head{font-size:17px;font-weight:700;text-anchor:middle} .line{font-size:14.5px;fill:#1f2937} .arrow{fill:none;stroke:#64748b;stroke-width:2.2;marker-end:url(#tip)}</style></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<path d="M700.0 206 C 700.0 227, 700.0 227, 700.0 244" class="arrow"/>
+<path d="M700.0 358 C 700.0 379, 252.7 379, 252.7 396" class="arrow"/>
+<path d="M700.0 358 C 700.0 379, 700.0 379, 700.0 396" class="arrow"/>
+<path d="M700.0 358 C 700.0 379, 1147.3 379, 1147.3 396" class="arrow"/>
+<path d="M252.7 531 C 252.7 552, 700.0 552, 700.0 569" class="arrow"/>
+<path d="M700.0 531 C 700.0 552, 700.0 552, 700.0 569" class="arrow"/>
+<path d="M1147.3 531 C 1147.3 552, 700.0 552, 700.0 569" class="arrow"/>
+<path d="M700.0 683 C 700.0 704, 252.7 704, 252.7 721" class="arrow"/>
+<path d="M700.0 683 C 700.0 704, 700.0 704, 700.0 721" class="arrow"/>
+<path d="M700.0 683 C 700.0 704, 1147.3 704, 1147.3 721" class="arrow"/>
+<path d="M252.7 814 C 252.7 835, 364.5 835, 364.5 852" class="arrow"/>
+<path d="M700.0 814 C 700.0 835, 1035.5 835, 1035.5 852" class="arrow"/>
+<text x="700" y="72" class="title">The scan pipeline</text>
+<rect x="40.0" y="98" width="1320.0" height="106" rx="14" fill="#ecfdf3" stroke="#16a34a" stroke-width="2"/>
+<text x="700.0" y="135" class="head" fill="#15803d">0. Recognise</text>
+<text x="56.0" y="164" class="line" text-anchor="start">• manifests and file names: package.json, composer.json,</text>
+<text x="56.0" y="186" class="line" text-anchor="start">• build.gradle, pubspec.yaml, requirements.txt ...</text>
+<rect x="40.0" y="250" width="1320.0" height="106" rx="14" fill="#e8f1fd" stroke="#2563eb" stroke-width="2"/>
+<text x="700.0" y="287" class="head" fill="#1d4ed8">1. Collect</text>
+<text x="56.0" y="316" class="line" text-anchor="start">• 7 languages, 43 file types</text>
+<text x="56.0" y="338" class="line" text-anchor="start">• APK/AAB decoded: DEX, resources, Dart AOT strings</text>
+<rect x="40.0" y="402" width="425.3" height="127" rx="14" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+<text x="252.7" y="439" class="head" fill="#111827">2. Detect</text>
+<text x="56.0" y="468" class="line" text-anchor="start">• secrets engine</text>
+<text x="56.0" y="490" class="line" text-anchor="start">• pattern rules</text>
+<text x="56.0" y="511" class="line" text-anchor="start">• Python AST taint</text>
+<rect x="487.3" y="402" width="425.3" height="127" rx="14" fill="#ecfdf3" stroke="#16a34a" stroke-width="2"/>
+<text x="700.0" y="439" class="head" fill="#15803d">2. Detect (apps)</text>
+<text x="503.3" y="468" class="line" text-anchor="start">• 52 checks: manifest, network config,</text>
+<text x="503.3" y="490" class="line" text-anchor="start">• Gradle, signing, Info.plist, pubspec</text>
+<rect x="934.7" y="402" width="425.3" height="127" rx="14" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+<text x="1147.3" y="439" class="head" fill="#111827">2. Optional tools</text>
+<text x="950.7" y="468" class="line" text-anchor="start">• Bandit, Opengrep/Semgrep, Gitleaks</text>
+<rect x="40.0" y="575" width="1320.0" height="106" rx="14" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+<text x="700.0" y="612" class="head" fill="#111827">3. Refine</text>
+<text x="56.0" y="642" class="line" text-anchor="start">• input tracing (Express, Next.js, Laravel, Android intents, Ktor)</text>
+<text x="56.0" y="663" class="line" text-anchor="start">• confidence from your reviews</text>
+<rect x="40.0" y="727" width="425.3" height="84" rx="14" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+<text x="252.7" y="764" class="head" fill="#111827">4. Merge</text>
+<text x="56.0" y="794" class="line" text-anchor="start">• one finding per weakness, CWE, OWASP, MASVS</text>
+<rect x="487.3" y="727" width="425.3" height="84" rx="14" fill="#f5f0ff" stroke="#7c3aed" stroke-width="2"/>
+<text x="700.0" y="764" class="head" fill="#6d28d9">5. ML</text>
+<text x="503.3" y="794" class="line" text-anchor="start">• second opinion per finding</text>
+<rect x="934.7" y="727" width="425.3" height="84" rx="14" fill="#f5f0ff" stroke="#7c3aed" stroke-width="2"/>
+<text x="1147.3" y="764" class="head" fill="#6d28d9">6. AI</text>
+<text x="950.7" y="794" class="line" text-anchor="start">• review, deep scan (optional)</text>
+<rect x="40.0" y="858" width="649.0" height="84" rx="14" fill="#fdf2f8" stroke="#db2777" stroke-width="2"/>
+<text x="364.5" y="895" class="head" fill="#be185d">7. Assess</text>
+<text x="56.0" y="924" class="line" text-anchor="start">• confirmed / probable, risk 0-10, grade A-F</text>
+<rect x="711.0" y="858" width="649.0" height="84" rx="14" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+<text x="1035.5" y="895" class="head" fill="#c2410c">8. Keys</text>
+<text x="727.0" y="924" class="line" text-anchor="start">• inventory, danger, live test on request</text>
+</svg>

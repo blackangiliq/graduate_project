@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="938" viewBox="0 0 1400 938" lang="ar">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker><style>text{font-family:'Segoe UI', 'Noto Sans Arabic', 'Noto Sans', Tahoma, Arial, sans-serif} .title{font-size:26px;font-weight:700;fill:#111827;text-anchor:middle} .head{font-size:17px;font-weight:700;text-anchor:middle} .line{font-size:14.5px;fill:#1f2937} .arrow{fill:none;stroke:#64748b;stroke-width:2.2;marker-end:url(#tip)}</style></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<path d="M1147.3 227 C 1147.3 248, 700.0 248, 700.0 265" class="arrow"/>
+<path d="M700.0 227 C 700.0 248, 700.0 248, 700.0 265" class="arrow"/>
+<path d="M252.7 227 C 252.7 248, 700.0 248, 700.0 265" class="arrow"/>
+<path d="M700.0 379 C 700.0 400, 1147.3 400, 1147.3 417" class="arrow"/>
+<path d="M700.0 379 C 700.0 400, 700.0 400, 700.0 417" class="arrow"/>
+<path d="M700.0 379 C 700.0 400, 252.7 400, 252.7 417" class="arrow"/>
+<path d="M1147.3 553 C 1147.3 574, 1035.5 574, 1035.5 591" class="arrow"/>
+<path d="M700.0 553 C 700.0 574, 364.5 574, 364.5 591" class="arrow"/>
+<path d="M1035.5 726 C 1035.5 747, 700.0 747, 700.0 764" class="arrow"/>
+<path d="M364.5 726 C 364.5 747, 700.0 747, 700.0 764" class="arrow"/>
+<text x="700" y="72" class="title">محلّل الكود الآمن: المنصة في صفحة واحدة</text>
+<rect x="934.7" y="98" width="425.3" height="127" rx="14" fill="#e8f1fd" stroke="#2563eb" stroke-width="2"/>
+<text x="1147.3" y="135" class="head" fill="#1d4ed8">الواجهة (React)</text>
+<text x="1344.0" y="164" class="line" direction="rtl" text-anchor="start">• فحص جديد، النتائج، القواعد، مختبر الذكاء، السجل،</text>
+<text x="1344.0" y="186" class="line" direction="rtl" text-anchor="start">الدليل</text>
+<text x="1344.0" y="207" class="line" direction="rtl" text-anchor="start">• عربي / إنجليزي، فاتح / داكن</text>
+<rect x="487.3" y="98" width="425.3" height="127" rx="14" fill="#e8f1fd" stroke="#2563eb" stroke-width="2"/>
+<text x="700.0" y="135" class="head" fill="#1d4ed8">سطر الأوامر</text>
+<text x="896.7" y="164" class="line" direction="rtl" text-anchor="start">• python -m sca scan | rules | learn | ui</text>
+<rect x="40.0" y="98" width="425.3" height="127" rx="14" fill="#e8f1fd" stroke="#2563eb" stroke-width="2"/>
+<text x="252.7" y="135" class="head" fill="#1d4ed8">الواجهة الكلاسيكية</text>
+<text x="449.3" y="164" class="line" direction="rtl" text-anchor="start">• python -m sca ui --classic (Streamlit)</text>
+<rect x="40.0" y="271" width="1320.0" height="106" rx="14" fill="#e6f6f4" stroke="#0f766e" stroke-width="2"/>
+<text x="700.0" y="308" class="head" fill="#0f766e">خادم ويب محلي وواجهة JSON (sca/web)</text>
+<text x="1344.0" y="338" class="line" direction="rtl" text-anchor="start">• على 127.0.0.1 فقط، رمز في كل طلب، فحص Host و Origin، CSP صارم</text>
+<text x="1344.0" y="359" class="line" direction="rtl" text-anchor="start">• مهام في الخلفية: الفحص، اختبار المفاتيح، التعلّم، تدقيق الذكاء</text>
+<rect x="934.7" y="423" width="425.3" height="127" rx="14" fill="#ecfdf3" stroke="#16a34a" stroke-width="2"/>
+<text x="1147.3" y="460" class="head" fill="#15803d">التعرّف على التقنيات</text>
+<text x="1344.0" y="490" class="line" direction="rtl" text-anchor="start">• Android و Kotlin و Flutter و APK/AAB</text>
+<text x="1344.0" y="511" class="line" direction="rtl" text-anchor="start">• Next.js و Express و Node.js و Laravel و PHP</text>
+<text x="1344.0" y="533" class="line" direction="rtl" text-anchor="start">• Django و Flask و FastAPI و Python و Java</text>
+<rect x="487.3" y="423" width="425.3" height="127" rx="14" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+<text x="700.0" y="460" class="head" fill="#111827">التحليل (مسار الفحص)</text>
+<text x="896.7" y="490" class="line" direction="rtl" text-anchor="start">• 626 قاعدة (261 مضمّنة و 365 مستوردة)</text>
+<text x="896.7" y="511" class="line" direction="rtl" text-anchor="start">• الأسرار: 12 صيغة + قواعد + عشوائية</text>
+<text x="896.7" y="533" class="line" direction="rtl" text-anchor="start">• تتبّع المدخلات، شجرة بايثون، 52 فحص للتطبيقات</text>
+<rect x="40.0" y="423" width="425.3" height="127" rx="14" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+<text x="252.7" y="460" class="head" fill="#c2410c">المفاتيح والواجهات</text>
+<text x="449.3" y="490" class="line" direction="rtl" text-anchor="start">• جرد المفاتيح والعناوين والطلبات</text>
+<text x="449.3" y="511" class="line" direction="rtl" text-anchor="start">• اختبار حي للقراءة فقط لكل مفتاح</text>
+<text x="449.3" y="533" class="line" direction="rtl" text-anchor="start">• الخطورة 0-10 والضرر، محفوظة</text>
+<rect x="711.0" y="597" width="649.0" height="127" rx="14" fill="#f5f0ff" stroke="#7c3aed" stroke-width="2"/>
+<text x="1035.5" y="634" class="head" fill="#6d28d9">الذكاء الاصطناعي (اختياري، محلي أو سحابي)</text>
+<text x="1344.0" y="663" class="line" direction="rtl" text-anchor="start">• مراجعة النتائج والفحص العميق</text>
+<text x="1344.0" y="685" class="line" direction="rtl" text-anchor="start">• المدقّق الذكي بأدوات المحلّل</text>
+<text x="1344.0" y="706" class="line" direction="rtl" text-anchor="start">• يكتب قواعد يجب أن تجتاز كل الفحوص</text>
+<rect x="40.0" y="597" width="649.0" height="127" rx="14" fill="#f5f0ff" stroke="#7c3aed" stroke-width="2"/>
+<text x="364.5" y="634" class="head" fill="#6d28d9">التعلّم ومراجعاتك</text>
+<text x="673.0" y="663" class="line" direction="rtl" text-anchor="start">• حقيقية / إنذار كاذب تُتذكّر لكل مشروع</text>
+<text x="673.0" y="685" class="line" direction="rtl" text-anchor="start">• ثقة القاعدة من مراجعاتك</text>
+<text x="673.0" y="706" class="line" direction="rtl" text-anchor="start">• القواعد الجديدة تنتظر موافقتك</text>
+<rect x="40.0" y="770" width="1320.0" height="127" rx="14" fill="#fdf2f8" stroke="#db2777" stroke-width="2"/>
+<text x="700.0" y="807" class="head" fill="#be185d">النتائج</text>
+<text x="1344.0" y="837" class="line" direction="rtl" text-anchor="start">• التقدير والدرجة، OWASP Top 10 و Mobile Top 10 و MASVS</text>
+<text x="1344.0" y="858" class="line" direction="rtl" text-anchor="start">• التقارير: HTML و PDF و SARIF و JSON</text>
+<text x="1344.0" y="880" class="line" direction="rtl" text-anchor="start">• السجل (SQLite) مع نتائج اختبار المفاتيح</text>
+</svg>

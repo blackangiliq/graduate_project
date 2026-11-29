@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="678" viewBox="0 0 1400 678" lang="en">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker><style>text{font-family:'Segoe UI', 'Noto Sans Arabic', 'Noto Sans', Tahoma, Arial, sans-serif} .title{font-size:26px;font-weight:700;fill:#111827;text-anchor:middle} .head{font-size:17px;font-weight:700;text-anchor:middle} .line{font-size:14.5px;fill:#1f2937} .arrow{fill:none;stroke:#64748b;stroke-width:2.2;marker-end:url(#tip)}</style></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<path d="M252.7 206 C 252.7 227, 700.0 227, 700.0 244" class="arrow"/>
+<path d="M700.0 206 C 700.0 227, 700.0 227, 700.0 244" class="arrow"/>
+<path d="M1147.3 206 C 1147.3 227, 700.0 227, 700.0 244" class="arrow"/>
+<path d="M700.0 358 C 700.0 379, 700.0 379, 700.0 396" class="arrow"/>
+<path d="M700.0 510 C 700.0 531, 700.0 531, 700.0 548" class="arrow"/>
+<text x="700" y="72" class="title">Where the rules come from and how you control them</text>
+<rect x="40.0" y="98" width="425.3" height="106" rx="14" fill="#e6f6f4" stroke="#0f766e" stroke-width="2"/>
+<text x="252.7" y="135" class="head" fill="#0f766e">Built in</text>
+<text x="56.0" y="164" class="line" text-anchor="start">• 261: web, Android, Kotlin, Flutter,</text>
+<text x="56.0" y="186" class="line" text-anchor="start">• Laravel, Express, Next.js, AI keys</text>
+<rect x="487.3" y="98" width="425.3" height="106" rx="14" fill="#e8f1fd" stroke="#2563eb" stroke-width="2"/>
+<text x="700.0" y="135" class="head" fill="#1d4ed8">Imported</text>
+<text x="503.3" y="164" class="line" text-anchor="start">• 365: Gitleaks, DevSkim, Betterleaks, CodeQL</text>
+<text x="503.3" y="186" class="line" text-anchor="start">• licences and sources recorded</text>
+<rect x="934.7" y="98" width="425.3" height="106" rx="14" fill="#f5f0ff" stroke="#7c3aed" stroke-width="2"/>
+<text x="1147.3" y="135" class="head" fill="#6d28d9">Learned and yours</text>
+<text x="950.7" y="164" class="line" text-anchor="start">• approved AI rules, the guided editor</text>
+<rect x="40.0" y="250" width="1320.0" height="106" rx="14" fill="#f3f4f6" stroke="#4b5563" stroke-width="2"/>
+<text x="700.0" y="287" class="head" fill="#111827">Vetting</text>
+<text x="56.0" y="316" class="line" text-anchor="start">• own examples must match, safe ones must not</text>
+<text x="56.0" y="338" class="line" text-anchor="start">• no slow patterns, false alarms checked on real projects</text>
+<rect x="40.0" y="402" width="1320.0" height="106" rx="14" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+<text x="700.0" y="439" class="head" fill="#c2410c">You control them (Rules page)</text>
+<text x="56.0" y="468" class="line" text-anchor="start">• switch on/off, edit (undo any time), write new ones</text>
+<text x="56.0" y="490" class="line" text-anchor="start">• coloured pattern with explanations, live tests, regex help</text>
+<rect x="40.0" y="554" width="1320.0" height="84" rx="14" fill="#fdf2f8" stroke="#db2777" stroke-width="2"/>
+<text x="700.0" y="591" class="head" fill="#be185d">Engines read them</text>
+<text x="56.0" y="620" class="line" text-anchor="start">• pattern rules per language, secret rules for every file</text>
+</svg>

@@ -1,0 +1,347 @@
+# Rules for Kotlin (Android apps, Ktor and Spring servers).
+# A Kotlin file is also checked with the Java rules (java.yaml, android.yaml and the
+# imported CodeQL rules), so these rules cover only what Kotlin syntax hides from them:
+# string templates ("$id", "${user.id}"), constructors called without `new`, property
+# assignment (cookie.secure = false), trailing lambdas and the Ktor server API.
+# A template whose name is a constant (UPPER_CASE, or ${Contract.TABLE_NAME}) is not
+# counted as user data.
+
+- id: KT-SQLI-001
+  title: SQL call with a Kotlin string template
+  languages: [kotlin]
+  cwe: CWE-89
+  severity: high
+  confidence: 0.8
+  pattern: '\b(?:rawQuery|execSQL|executeQuery|executeUpdate|executeLargeUpdate|execute|prepareStatement|prepareCall|compileStatement|createQuery|createNativeQuery|addBatch|SimpleSQLiteQuery|query|queryForObject|queryForList|queryForMap|update|batchUpdate|exec)\s*\(\s*"{1,3}\s*(?:SELECT|INSERT|UPDATE|DELETE|REPLACE|select|insert|update|delete|replace)\s(?:[^"$\\\n]|\\.|\$(?:[A-Z][A-Z0-9_]*\b|\{(?:[A-Za-z_]\w*\.){0,5}[A-Z][A-Z0-9_]*\})){0,300}\$(?![A-Z][A-Z0-9_]*\b|\{(?:[A-Za-z_]\w*\.){0,5}[A-Z][A-Z0-9_]*\})\{?[A-Za-z_]'
+  message: The value inside the template becomes part of the SQL text, so a quote or SQL keyword in it changes the statement.
+  fix: Pass the value as a bound argument (rawQuery("... WHERE id = ?", arrayOf(id)), a PreparedStatement or Room @Query parameters).
+  examples_vulnerable:
+    - 'val cursor = db.rawQuery("SELECT * FROM users WHERE name = ''$name''", null)'
+    - 'db.execSQL("DELETE FROM notes WHERE id = ${note.id}")'
+    - 'statement.executeQuery("select * from accounts where owner = ''$owner''")'
+    - 'return db.query(SimpleSQLiteQuery("SELECT * FROM $TABLE WHERE title LIKE ''%$search%''"))'
+  examples_safe:
+    - 'val cursor = db.rawQuery("SELECT * FROM users WHERE name = ?", arrayOf(name))'
+    - 'db.execSQL("DELETE FROM ${NotesContract.Entry.TABLE_NAME} WHERE id = ?", arrayOf(id))'
+    - 'val cursor = db.rawQuery("SELECT * FROM $TABLE_USERS WHERE active = 1", null)'
+    - 'db.execSQL("UPDATE notes SET price = \$5 WHERE id = ?", arrayOf(id))'
+
+- id: KT-SQLI-002
+  title: SQL text built with a Kotlin string template
+  languages: [kotlin]
+  cwe: CWE-89
+  severity: medium
+  confidence: 0.55
+  pattern: '"{1,3}\s*(?:SELECT\s|INSERT\s+INTO\s|UPDATE\s+\S{1,60}\s+SET\s|DELETE\s+FROM\s|REPLACE\s+INTO\s)(?:[^"$\\\n]|\\.|\$(?:[A-Z][A-Z0-9_]*\b|\{(?:[A-Za-z_]\w*\.){0,5}[A-Z][A-Z0-9_]*\})){0,250}\$(?![A-Z][A-Z0-9_]*\b|\{(?:[A-Za-z_]\w*\.){0,5}[A-Z][A-Z0-9_]*\})\{?[A-Za-z_]'
+  exclude: '\b(?:rawQuery|execSQL|executeQuery|executeUpdate|executeLargeUpdate|execute|prepareStatement|prepareCall|compileStatement|createQuery|createNativeQuery|addBatch|SimpleSQLiteQuery|query|queryForObject|queryForList|queryForMap|update|batchUpdate|exec)\s*\(\s*"|\b(?:Log\s*\.\s*(?:[vdiwe]|wtf)|Timber\s*\.\s*\w+|println|print)\s*\('
+  message: An SQL statement is assembled with a template value. If the value comes from the user and the text is executed, the user can change the query.
+  fix: Keep the SQL text constant with ? placeholders and pass the values as bound arguments.
+  examples_vulnerable:
+    - 'val sql = "SELECT id, name FROM users WHERE $where"'
+    - 'val query = """SELECT * FROM orders WHERE customer = ''${customer.name}''"""'
+  examples_safe:
+    - 'val sql = "SELECT id, name FROM users WHERE id = ?"'
+    - 'val sql = "SELECT * FROM $TABLE_NAME WHERE id = ?"'
+    - 'Log.d(TAG, "SELECT finished for $userId")'
+
+- id: KT-SQLI-003
+  title: Android SQLite statement built from traced input
+  languages: [kotlin]
+  cwe: CWE-89
+  severity: high
+  confidence: 0.6
+  requires_taint: true
+  pattern: '\b(?:rawQuery|execSQL|compileStatement)\s*\(\s*[A-Za-z_]\w*\s*[,)]'
+  message: The SQL text given to SQLite was built in the lines above from intent or user input.
+  fix: Use ? placeholders with selectionArgs (or Room @Query parameters) instead of building the SQL text.
+  examples_vulnerable:
+    - 'db.rawQuery(sql, null)'
+    - 'database.execSQL(statement)'
+  examples_safe:
+    - 'db.rawQuery("SELECT * FROM users WHERE id = ?", arrayOf(id))'
+    - 'db.query("users", null, "id = ?", arrayOf(id), null, null, null)'
+
+- id: KT-CMDI-001
+  title: Operating-system command built with a Kotlin string template
+  languages: [kotlin]
+  cwe: CWE-78
+  severity: critical
+  confidence: 0.75
+  pattern: '(?:\bRuntime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec|\bProcessBuilder\s*\(\s*\)\s*\.\s*command|\bProcessBuilder)\s*\(\s*(?:(?:arrayOf|listOf|mutableListOf)\s*\(\s*)?(?:"[^"\n]{0,80}"\s*,\s*){0,3}"(?:[^"$\\\n]|\\.|\$(?:[A-Z][A-Z0-9_]*\b|\{(?:[A-Za-z_]\w*\.){0,5}[A-Z][A-Z0-9_]*\})){0,300}\$(?![A-Z][A-Z0-9_]*\b|\{(?:[A-Za-z_]\w*\.){0,5}[A-Z][A-Z0-9_]*\})\{?[A-Za-z_]'
+  message: The template value is written into a command line; characters such as ; | or $( ) in it start other commands.
+  fix: Run the program with a fixed argument list (ProcessBuilder("ping", "-c", "1", host)) and validate each value; never use sh -c with user data.
+  examples_vulnerable:
+    - 'val process = Runtime.getRuntime().exec("ping -c 1 $host")'
+    - 'ProcessBuilder("sh", "-c", "ls ${dir.path}").start()'
+    - 'Runtime.getRuntime().exec(arrayOf("su", "-c", "pm install $apkPath"))'
+  examples_safe:
+    - 'ProcessBuilder("ping", "-c", "1", host).start()'
+    - 'val process = Runtime.getRuntime().exec(arrayOf("ls", "-l", dir))'
+    - 'Runtime.getRuntime().exec("sh -c \$HOME/bin/sync.sh")'
+
+- id: KT-CMDI-002
+  title: ProcessBuilder receives traced input
+  languages: [kotlin]
+  cwe: CWE-78
+  severity: critical
+  confidence: 0.6
+  requires_taint: true
+  pattern: '(?<![\w.])ProcessBuilder\s*\('
+  message: Request or intent data reaches the command that ProcessBuilder starts.
+  fix: Do not build commands from input. Use a fixed program with an allow-listed argument list.
+  examples_vulnerable:
+    - 'val p = ProcessBuilder("sh", "-c", cmd).start()'
+    - 'ProcessBuilder(listOf("convert", input, output)).start()'
+  examples_safe:
+    - 'val builder = ProcessBuilderFactory.create()'
+    - 'val p = processBuilder.start()'
+
+- id: KT-DESER-001
+  title: Java native deserialization in Kotlin
+  languages: [kotlin]
+  cwe: CWE-502
+  severity: high
+  confidence: 0.6
+  pattern: '(?<![\w.])(?:java\.io\.)?ObjectInputStream\s*\('
+  exclude: ':\s*(?:java\.io\.)?ObjectInputStream\s*\(|^\s*import\b'
+  message: readObject() builds any serializable class named in the data, so a crafted stream can run code through gadget classes on the classpath.
+  fix: Use a data format such as JSON with fixed types, or an ObjectInputFilter that allows only the expected classes.
+  examples_vulnerable:
+    - 'val obj = ObjectInputStream(socket.getInputStream()).readObject()'
+    - 'ObjectInputStream(ByteArrayInputStream(bytes)).use { it.readObject() as Session }'
+  examples_safe:
+    - 'val obj = Json.decodeFromString<Session>(text)'
+    - 'class SafeStream(input: InputStream) : ObjectInputStream(input) {'
+    - 'val stream = ValidatingObjectInputStream(input)'
+
+- id: KT-RANDOM-001
+  title: Predictable random generator used for a security value
+  languages: [kotlin]
+  cwe: CWE-338
+  severity: medium
+  confidence: 0.65
+  pattern: '(?i:token|secret|passw(?:or)?d|\botp|nonce|salt|session_?id|csrf|api_?key|auth_?code|reset_?code|verification_?code|pin_?code)\w{0,40}\s*(?::\s*[\w.<>?]{1,60}\s*)?=(?!=)[^\n;]{0,150}?(?:\b(?:java\.util\.|kotlin\.random\.)?Random\s*(?:\((?:[^()\n]|\([^()\n]{0,40}\)){0,60}\)\s*)?\.\s*next|\.random\s*\(\s*\))'
+  exclude: '\bSecureRandom\b|asKotlinRandom|(?i:\b(?:val|var)\s+\w{0,40}(?:hint|length|len|count|size|label|text|field|error|visible|type|index|idx|delay|timeout|color|position|attempts|retries|ttl)\s*[:=])'
+  message: kotlin.random.Random, java.util.Random and .random() without a generator are predictable; a token, code or salt made with them can be guessed.
+  fix: Use java.security.SecureRandom (for collections, chars.random(secureRandom.asKotlinRandom())).
+  examples_vulnerable:
+    - 'val otp = Random.nextInt(100000, 999999)'
+    - 'val resetToken = (1..32).map { charPool.random() }.joinToString("")'
+    - 'val sessionId: Long = Random(System.currentTimeMillis()).nextLong()'
+  examples_safe:
+    - 'val otp = SecureRandom().nextInt(900000) + 100000'
+    - 'val token = (1..32).map { charPool.random(secureRandom.asKotlinRandom()) }.joinToString("")'
+    - 'val delayMs = Random.nextLong(100, 500)'
+    - 'val passwordHint = hints.random()'
+
+- id: KT-WEBVIEW-001
+  title: WebView loads a URL taken from the incoming Intent
+  languages: [kotlin]
+  cwe: CWE-939
+  severity: high
+  confidence: 0.75
+  pattern: '\.\s*loadUrl\s*\(\s*(?:intent|getIntent\s*\(\s*\)|activity\s*\??\s*\.\s*intent|requireActivity\s*\(\s*\)\s*\.\s*intent)\s*\??\s*\.\s*(?:getStringExtra\s*\(|getData\s*\(|data\b|dataString\b|extras\b|getExtras\s*\()'
+  message: "Any app that can start this component chooses the page, including javascript: and file: URLs, which then run with the WebView's settings, cookies and JavaScript bridges."
+  fix: Parse the URL and load it only if its scheme and host are on an allow-list; open other links in the browser.
+  examples_vulnerable:
+    - 'webView.loadUrl(intent.getStringExtra("url")!!)'
+    - 'binding.webview.loadUrl(intent.data.toString())'
+  examples_safe:
+    - 'webView.loadUrl("https://app.example.com/help")'
+    - 'webView.loadUrl(BuildConfig.HOME_URL)'
+
+- id: KT-WEBVIEW-002
+  title: WebView loads a URL traced to intent or user input
+  languages: [kotlin]
+  cwe: CWE-939
+  severity: medium
+  confidence: 0.6
+  requires_taint: true
+  pattern: '\.\s*loadUrl\s*\(\s*[A-Za-z_]\w*\s*(?:!!\s*)?[,)]'
+  message: "The URL that the WebView opens comes from an intent extra, a deep link or typed text, so another app or link can make it load any page or a javascript: URL."
+  fix: Allow only known schemes and hosts before calling loadUrl.
+  examples_vulnerable:
+    - 'web.loadUrl(url)'
+    - 'webView.loadUrl(target!!)'
+  examples_safe:
+    - 'webView.loadUrl("file:///android_asset/index.html")'
+    - 'webView.loadUrl(Uri.parse(base).buildUpon().appendPath(page).toString())'
+
+- id: KT-TLS-001
+  title: Hostname verifier that accepts every host (Kotlin lambda)
+  languages: [kotlin]
+  cwe: CWE-295
+  severity: high
+  confidence: 0.85
+  code_only: true
+  pattern: '\bsetDefaultHostnameVerifier\s*(?:\(\s*(?:HostnameVerifier\s*)?)?\{\s*\w+\s*,\s*\w+\s*->\s*true\s*\}|\.\s*hostnameVerifier\s*=\s*(?:HostnameVerifier\s*)?\{\s*\w+\s*,\s*\w+\s*->\s*true\s*\}|=\s*HostnameVerifier\s*\{\s*\w+\s*,\s*\w+\s*->\s*true\s*\}|\bobject\s*:\s*HostnameVerifier\s*\{\s*override\s+fun\s+verify\s*\([^)]{0,200}\)\s*(?::\s*Boolean\s*)?=\s*true\b'
+  message: The verifier returns true for any host name, so a certificate issued for another site is accepted and the connection can be intercepted.
+  fix: Remove the custom verifier and keep the platform's default hostname check.
+  examples_vulnerable:
+    - 'HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }'
+    - 'connection.hostnameVerifier = HostnameVerifier { _, _ -> true }'
+    - 'val allowAll = HostnameVerifier { hostname, session -> true }'
+  examples_safe:
+    - 'connection.hostnameVerifier = HostnameVerifier { host, session -> host == API_HOST }'
+    - 'HttpsURLConnection.setDefaultHostnameVerifier(HttpsURLConnection.getDefaultHostnameVerifier())'
+
+- id: KT-INTENT-001
+  title: PendingIntent created without FLAG_IMMUTABLE
+  languages: [kotlin]
+  cwe: CWE-284
+  severity: medium
+  confidence: 0.5
+  pattern: '\bPendingIntent\s*\.\s*get(?:Activity|Activities|Broadcast|Service|ForegroundService)\s*\([^;\n]{0,200}?,\s*(?:0|(?:PendingIntent\s*\.\s*)?FLAG_(?:UPDATE_CURRENT|ONE_SHOT|CANCEL_CURRENT|NO_CREATE)(?:\s+or\s+(?:PendingIntent\s*\.\s*)?FLAG_(?:UPDATE_CURRENT|ONE_SHOT|CANCEL_CURRENT|NO_CREATE)){0,2})\s*\)'
+  exclude: '\bFLAG_(?:IM)?MUTABLE\b'
+  message: Before Android 12 a PendingIntent is mutable unless FLAG_IMMUTABLE is set, so the app that receives it can fill in the empty fields of the wrapped Intent and send it with this app's identity.
+  fix: Add PendingIntent.FLAG_IMMUTABLE (FLAG_MUTABLE only when the receiver must change the Intent, with an explicit component).
+  examples_vulnerable:
+    - 'val pi = PendingIntent.getActivity(this, 0, intent, 0)'
+    - 'val pi = PendingIntent.getBroadcast(context, REQUEST, intent, PendingIntent.FLAG_UPDATE_CURRENT)'
+  examples_safe:
+    - 'val pi = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)'
+    - 'val pi = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)'
+    - 'val pi = PendingIntent.getBroadcast(app, 0, base, flags)'
+
+- id: KT-RECEIVER-001
+  title: Broadcast receiver registered as exported without a permission
+  languages: [kotlin]
+  cwe: CWE-926
+  severity: medium
+  confidence: 0.55
+  code_only: true
+  pattern: '\bregisterReceiver\s*\((?:[^,;\n]{1,120},){1,2}[^,;\n]{1,120},\s*(?:(?:Context|ContextCompat)\s*\.\s*)?RECEIVER_EXPORTED\s*\)'
+  message: RECEIVER_EXPORTED with no broadcastPermission lets every installed app send this receiver broadcasts with any extras.
+  fix: Use RECEIVER_NOT_EXPORTED, or pass a signature-level permission that senders must hold.
+  examples_vulnerable:
+    - 'app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)'
+    - 'ContextCompat.registerReceiver(context, receiver, IntentFilter("com.example.SYNC"), ContextCompat.RECEIVER_EXPORTED)'
+  examples_safe:
+    - 'context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)'
+    - 'registerReceiver(receiver, filter, "com.example.permission.SYNC", null, Context.RECEIVER_EXPORTED)'
+
+- id: KT-PREFS-001
+  title: Password or token written to SharedPreferences
+  languages: [kotlin]
+  cwe: CWE-312
+  severity: low
+  confidence: 0.5
+  pattern: '\bputString\s*\(\s*"(?i:password|passwd|pin_?code|access_?token|refresh_?token|auth_?token|session_?token|id_?token|jwt|api_?key|client_?secret|private_?key|secret_?key)"\s*,'
+  exclude: '(?i)encrypt|secure|\bBundle\b|putExtra|\bgetSharedPreferences\s*\('
+  near: '\.\s*edit\s*(?:\(\s*\)|\{)|\bedit\s*\{'
+  within: 3
+  message: SharedPreferences are stored as plain XML in the app's data folder, which backups, rooted devices and file-access bugs can read.
+  fix: Store credentials with EncryptedSharedPreferences or a key held in the Android Keystore, or keep only a short-lived token.
+  examples_vulnerable:
+    - 'prefs.edit { putString("auth_token", token) }'
+    - 'sharedPref.edit().putString("password", password).apply()'
+  examples_safe:
+    - 'encryptedPrefs.edit { putString("auth_token", token) }'
+    - 'prefs.edit { putString("theme", theme) }'
+
+- id: KT-KTOR-CORS-001
+  title: Ktor CORS allows any host together with credentials
+  languages: [kotlin]
+  cwe: CWE-942
+  severity: high
+  confidence: 0.75
+  code_only: true
+  pattern: '\banyHost\s*\(\s*\)'
+  near: '\ballowCredentials\s*=\s*true\b'
+  within: 10
+  message: With anyHost() and allowCredentials the CORS plugin answers every origin and allows cookies, so any web site can read this API with the visitor's session.
+  fix: List the allowed origins with allowHost("app.example.com", schemes = listOf("https")).
+  examples_vulnerable:
+    - 'install(CORS) { anyHost(); allowCredentials = true }'
+    - 'install(CORS) { allowCredentials = true; allowHeader(HttpHeaders.Authorization); anyHost() }'
+  examples_safe:
+    - 'install(CORS) { allowHost("app.example.com", schemes = listOf("https")); allowCredentials = true }'
+    - 'install(CORS) { allowHost("example.com") }'
+
+- id: KT-KTOR-REDIRECT-001
+  title: Ktor redirect to a location taken from the request
+  languages: [kotlin]
+  cwe: CWE-601
+  severity: medium
+  confidence: 0.6
+  pattern: '\bcall\s*\.\s*respondRedirect\s*\(\s*(?:url\s*=\s*)?(?:call\s*\.\s*(?:parameters|request\s*\.\s*queryParameters|receiveParameters\s*\(\s*\))|[a-z_]\w*\s*(?:!!\s*)?(?:[,)]|\?:))'
+  near: '\bcall\s*\.\s*(?:parameters|request\s*\.\s*queryParameters|receiveParameters)\b'
+  within: 6
+  message: The redirect target is read from the request, so a link to this route can send the user to any site.
+  fix: Redirect only to relative paths or to an allow-list of hosts.
+  examples_vulnerable:
+    - 'call.respondRedirect(call.parameters["next"]!!)'
+    - 'call.respondRedirect(call.request.queryParameters["returnUrl"] ?: "/")'
+  examples_safe:
+    - 'call.respondRedirect("/login")'
+    - 'call.respondRedirect(application.href(Articles.List()))'
+
+- id: KT-KTOR-XSS-001
+  title: Ktor HTML response built with a string template
+  languages: [kotlin]
+  cwe: CWE-79
+  severity: medium
+  confidence: 0.55
+  pattern: '\brespondText\s*\(\s*(?:text\s*=\s*)?"{1,3}(?:[^"$\\\n]|\\.|\$(?:[A-Z][A-Z0-9_]*\b|\{(?:[A-Za-z_]\w*\.){0,5}[A-Z][A-Z0-9_]*\})){0,300}\$(?![A-Z][A-Z0-9_]*\b|\{(?:[A-Za-z_]\w*\.){0,5}[A-Z][A-Z0-9_]*\})\{?[A-Za-z_]'
+  exclude: '(?i)escapeHtml|htmlEscape|encodeForHTML|StringEscapeUtils'
+  near: '\bContentType\s*\.\s*Text\s*\.\s*Html\b'
+  within: 2
+  message: The value is written into an HTML page without encoding; if it comes from the request, a user can inject script.
+  fix: Build the page with kotlinx.html (respondHtml escapes text) or encode the value before writing it.
+  examples_vulnerable:
+    - 'call.respondText("<h1>Hello ${call.parameters["name"]}</h1>", ContentType.Text.Html)'
+    - 'call.respondText("<p>No results for $query</p>", ContentType.Text.Html)'
+  examples_safe:
+    - 'call.respondText("<h1>Hello ${name.escapeHTML()}</h1>", ContentType.Text.Html)'
+    - 'call.respondText("<h1>Welcome</h1>", ContentType.Text.Html)'
+
+- id: KT-KTOR-PATH-001
+  title: Ktor file path taken from the request
+  languages: [kotlin]
+  cwe: CWE-22
+  severity: high
+  confidence: 0.7
+  pattern: '\b(?:File|Paths\s*\.\s*get|Path\s*\.\s*of|respondFile|resolve)\s*\([^;\n]{0,200}?\bcall\s*\.\s*(?:parameters|request\s*\.\s*queryParameters)\b'
+  exclude: '\)\s*\.\s*name\b'
+  message: A file name from the request can contain ../ and reach files outside the intended folder.
+  fix: Use only the base name (File(name).name), resolve the path and check that it stays inside the folder.
+  examples_vulnerable:
+    - 'call.respondFile(File("uploads", call.parameters["name"]!!))'
+    - 'val text = File("/data/${call.request.queryParameters["file"]}").readText()'
+  examples_safe:
+    - 'call.respondFile(File("uploads", File(call.parameters["name"]!!).name))'
+    - 'call.respondFile(File("static/index.html"))'
+
+- id: KT-COOKIE-001
+  title: Cookie Secure flag switched off (Kotlin property)
+  languages: [kotlin]
+  cwe: CWE-614
+  severity: medium
+  confidence: 0.85
+  code_only: true
+  pattern: '\b\w*[cC]ookie\w*\s*\.\s*(?:secure|isSecure)\s*=\s*false\b'
+  message: The cookie is also sent over plain HTTP, where it can be read on the network.
+  fix: Set secure = true (and httpOnly = true) for session cookies.
+  examples_vulnerable:
+    - 'cookie.secure = false'
+    - 'sessionCookie.isSecure = false'
+  examples_safe:
+    - 'cookie.secure = true'
+    - 'val secure = false'
+
+- id: KT-COOKIE-002
+  title: Cookie HttpOnly flag switched off (Kotlin property)
+  languages: [kotlin]
+  cwe: CWE-1004
+  severity: low
+  confidence: 0.85
+  code_only: true
+  pattern: '\b\w*[cC]ookie\w*\s*\.\s*(?:httpOnly|isHttpOnly)\s*=\s*false\b'
+  message: Scripts in the page can read the cookie, so a cross-site scripting bug can steal the session.
+  fix: Set httpOnly = true for cookies that scripts do not need.
+  examples_vulnerable:
+    - 'cookie.httpOnly = false'
+    - 'authCookie.isHttpOnly = false'
+  examples_safe:
+    - 'cookie.httpOnly = true'
+    - 'val httpOnly = false'

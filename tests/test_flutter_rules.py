@@ -66,7 +66,7 @@ def test_rule_files_hold_every_dart_rule_and_only_the_flutter_file_rules():
         assert 0 < rule.confidence < 1 and rule.enabled
         assert (rule.file == "flutter.yaml") == bool(rule.files), rule.id
         if rule.file == "dart.yaml":
-            assert rule.languages == ["dart"]
+            assert rule.languages == (["any"] if rule.id == "DART-SECRET-003" else ["dart"])
 
 
 def test_every_module_rule_passes_at_least_two_examples_of_each_kind():
@@ -408,7 +408,8 @@ def test_flutter_test_folders_are_test_code_and_languages_are_unchanged():
     assert is_test_path("integration_test/flows/login.dart")
     assert is_test_path("test_driver/main.dart")
     assert not is_test_path("lib/integration_testing/data_loader.dart")
-    assert len(CODE_LANGUAGES) == 22 and "dart" in CODE_LANGUAGES
+    assert CODE_LANGUAGES == ["python", "javascript", "typescript", "php", "java", "kotlin",
+                              "dart"]
 
 
 def test_commented_xml_and_binary_stand_ins_are_not_scanned():

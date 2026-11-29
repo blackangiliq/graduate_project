@@ -6,7 +6,7 @@
 # ---- Build scripts
 - id: FLUTTER-BUILD-001
   title: Release build without Dart obfuscation (--obfuscate)
-  languages: [config, shell]
+  languages: [config]
   files: ['**/.github/workflows/*.yml', '**/.github/workflows/*.yaml', '**/codemagic.yaml', '**/.gitlab-ci.yml', '**/bitbucket-pipelines.yml', '**/bitrise.yml', '**/azure-pipelines.yml', '**/.circleci/config.yml', '**/.travis.yml', '**/*.sh']
   cwe: CWE-693
   severity: low
@@ -32,7 +32,7 @@
 
 - id: FLUTTER-BUILD-002
   title: Secret passed to the app with --dart-define
-  languages: [config, shell]
+  languages: [config]
   files: ['**/.github/workflows/*.yml', '**/.github/workflows/*.yaml', '**/codemagic.yaml', '**/.gitlab-ci.yml', '**/bitbucket-pipelines.yml', '**/bitrise.yml', '**/azure-pipelines.yml', '**/.circleci/config.yml', '**/.travis.yml', '**/*.sh']
   cwe: CWE-798
   severity: medium

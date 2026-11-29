@@ -30,6 +30,8 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__
 from .models import SEVERITIES, SEVERITY_RANK
+from .sourcearchive import ArchiveError
+from .splitinput import scan_root
 from .walker import strip_bidi
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -161,13 +163,13 @@ def cmd_scan(args: argparse.Namespace) -> int:
         llm_deep_scan=args.deep, lang=args.lang, save=not args.no_save,
         strict=args.strict, use_feedback=not args.no_feedback,
         include_tests=not args.skip_tests, use_taint_lite=not args.no_taint_lite,
-        use_c_memory=not args.no_c_memory, use_flutter=not args.no_flutter,
+        use_flutter=not args.no_flutter,
         apk_tools=args.apk_tools,
         llm_deep_max_files=args.deep_max_files, llm_timeout=args.llm_timeout,
         **_llm_settings(args))
     try:
         result = run_scan(args.path, options, _progress(args))
-    except (FileNotFoundError, AppError) as exc:
+    except (FileNotFoundError, AppError, ArchiveError) as exc:
         print("Error: %s" % _printable(exc), file=sys.stderr)
         return 2
 
@@ -316,9 +318,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
              origins["imported"]["enabled"], origins["learned"]["enabled"],
              origins["custom"]["enabled"], counts["secret"]))
     print("  [ok] ast        Python taint analysis, inter-procedural within a file (built in)")
-    print("  [ok] taint-lite input tracing for JS, PHP, Java, Go, C#, Ruby, C, Dart (built in)")
-    print("  [ok] c-memory   C/C++ double free, use after free, leaks, overflowing sizes, "
-          "bounds (built in)")
+    print("  [ok] taint-lite input tracing for JS/TS, PHP, Java, Kotlin, Dart (built in)")
     print("  [ok] secrets    key formats + entropy (built in)")
     tools = external.availability()
     hints = {"bandit": "pip install bandit",
@@ -367,7 +367,7 @@ def cmd_learn(args: argparse.Namespace) -> int:
     from .storage import Storage
 
     if not (args.path or args.bootstrap or args.from_feedback):
-        print("Give a project folder or app package, or --bootstrap <language>, or "
+        print("Give a project folder, source ZIP or app package, or --bootstrap <language>, or "
               "--from-feedback.", file=sys.stderr)
         return 2
     client = _client(args)
@@ -379,7 +379,7 @@ def cmd_learn(args: argparse.Namespace) -> int:
     if args.path:
         options = ScanOptions(use_llm=True, llm_deep_scan=True,
                               llm_deep_max_files=args.max_files, llm_max_findings=args.llm_max,
-                              use_c_memory=not args.no_c_memory, save=False,
+                              save=False,
                               **_llm_settings(args))
         try:
             report = loop.learn_until_stable(
@@ -387,7 +387,7 @@ def cmd_learn(args: argparse.Namespace) -> int:
                 lambda: scan_project(args.path, options, _progress(args), storage),
                 rounds=args.rounds, approve=args.auto_approve, max_candidates=args.max_rules,
                 progress=_progress(args))
-        except (FileNotFoundError, AppError) as exc:
+        except (FileNotFoundError, AppError, ArchiveError) as exc:
             print("Error: %s" % _printable(exc), file=sys.stderr)
             return 2
         for entry in report:
@@ -530,9 +530,10 @@ def _files_to_test(path: str) -> List[Any]:
     from .walker import walk_project
 
     target = Path(path).expanduser()
-    if is_app_target(target):
-        return [sf for sf in decode_app(target, False).files if sf.origin in RULES_ORIGINS]
-    return list(walk_project(path))
+    with scan_root(target.resolve()) as root:
+        if is_app_target(root):
+            return [sf for sf in decode_app(root, False).files if sf.origin in RULES_ORIGINS]
+        return list(walk_project(str(root)))
 
 
 def _rulebook_action(args: argparse.Namespace, storage) -> int:
@@ -616,6 +617,7 @@ def _rulebook_action(args: argparse.Namespace, storage) -> int:
                 print("  warning: %s" % warning)
             return 0
         if action == "test":
+            from .engines.rules_engine import unquoted_code_lines
             rule = rulebook.get(ids[0])
             if len(ids) < 2:
                 print("Give a file or folder to test the rule on.", file=sys.stderr)
@@ -625,8 +627,9 @@ def _rulebook_action(args: argparse.Namespace, storage) -> int:
                 if not rule.applies_to(sf.rel):
                     skipped += 1
                     continue
+                code = unquoted_code_lines(sf) if rule.code_only else None
                 for number, line in enumerate(sf.lines, start=1):
-                    if rule.matches(line):
+                    if rule.matches(line) and (code is None or rule.pattern.search(code[number - 1])):
                         hits += 1
                         print("%s:%d  %s" % (sf.rel, number, _printable(line.strip()[:140])))
             print("%d line(s) matched by %s." % (hits, rule.id))
@@ -647,7 +650,7 @@ def _rulebook_action(args: argparse.Namespace, storage) -> int:
             elif action == "delete":
                 rulebook.delete(rule_id)
                 print("Deleted %s." % rule_id)
-    except (rulebook.RuleError, OSError, AppError) as exc:
+    except (rulebook.RuleError, OSError, AppError, ArchiveError) as exc:
         print("Error: %s" % exc, file=sys.stderr)
         return 1
     return 0
@@ -816,14 +819,14 @@ def cmd_flutter(args: argparse.Namespace) -> int:
         _print_mobile_tools()
         return 0
     if not args.path:
-        print("Give an app package (.apk, .aab, .apks, .xapk, .apkm) or a project folder.",
+        print("Give an app package, a source ZIP or a project folder.",
               file=sys.stderr)
         return 2
     try:
         ctx, _files, findings, note = inspect_mobile(
             args.path, args.apk_tools, [d for d in args.exclude.split(",") if d],
             key_rules=args.action in ("apis", "info", "decode"))
-    except (FileNotFoundError, AppError) as exc:
+    except (FileNotFoundError, AppError, ArchiveError) as exc:
         print("Error: %s" % _printable(exc), file=sys.stderr)
         return 2
     if ctx is None:
@@ -935,14 +938,26 @@ def cmd_train(args: argparse.Namespace) -> int:
 
 
 def cmd_ui(args: argparse.Namespace) -> int:
+    """Start the web interface (sca/web), or the previous Streamlit dashboard with --classic."""
+    if args.classic:
+        return _classic_ui(args)
+    from .web import serve
+    host = args.host or "127.0.0.1"
+    port = 8765 if args.port is None else args.port
+    return serve(host, port, open_browser=not args.no_browser)
+
+
+def _classic_ui(args: argparse.Namespace) -> int:
     import threading
     import webbrowser
 
-    url = "http://localhost:%d" % args.port
+    port = 8501 if args.port is None else args.port
+    host = args.host or "localhost"
+    url = "http://localhost:%d" % port
     # headless: Streamlit does not ask first-time questions in the terminal; we open the
     # browser ourselves. address=localhost: the dashboard is not reachable from the network.
     cmd = [sys.executable, "-m", "streamlit", "run", str(ROOT / "app.py"),
-           "--server.port", str(args.port), "--server.address", "localhost",
+           "--server.port", str(port), "--server.address", host,
            "--server.headless", "true", "--browser.gatherUsageStats", "false"]
     print("Starting the dashboard at %s  (press Ctrl+C to stop)" % url)
     if not args.no_browser:
@@ -977,9 +992,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command")
 
-    scan = sub.add_parser("scan", help="scan a project folder or an app package")
-    scan.add_argument("path", help="folder, file or app package (.apk, .aab, .apks, .xapk, "
-                                   ".apkm)")
+    scan = sub.add_parser("scan", help="scan a project folder, source ZIP or app package")
+    scan.add_argument("path", help="Android app package (.apk, .aab, .apks, .xapk, .apkm), "
+                                   "source ZIP, folder or source file")
     scan.add_argument("--out", default="reports", help="report folder (default: reports)")
     scan.add_argument("--format", default="html,json",
                       help="comma list of: html, json, sarif, pdf (default: html,json)")
@@ -1011,9 +1026,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--llm-timeout", type=int, default=180,
                       help="seconds to wait for one AI answer (default 180)")
     scan.add_argument("--no-taint-lite", action="store_true",
-                      help="do not trace user input for JS, PHP, Java, Go, C#, Ruby, C, Dart")
-    scan.add_argument("--no-c-memory", action="store_true",
-                      help="skip the C/C++ memory checks (double free, use after free, ...)")
+                      help="do not trace user input for JS/TS, PHP, Java, Kotlin, Dart")
     scan.add_argument("--no-flutter", action="store_true",
                       help="skip the Flutter/Android checks (manifest, network security, "
                            "signing, build, dependencies); a source project then also has no "
@@ -1033,7 +1046,7 @@ def build_parser() -> argparse.ArgumentParser:
     config.set_defaults(func=cmd_config)
 
     learn = sub.add_parser("learn", help="let the AI propose new rules")
-    learn.add_argument("path", nargs="?", help="project folder or app package to learn from")
+    learn.add_argument("path", nargs="?", help="project folder, source ZIP or app package")
     learn.add_argument("--bootstrap", metavar="LANGUAGE",
                        help="write rules for the weaknesses this language has no rule for; "
                             "'all' does every language that has a gap")
@@ -1050,8 +1063,6 @@ def build_parser() -> argparse.ArgumentParser:
     learn.add_argument("--max-files", type=int, default=10, help="files the AI audits")
     learn.add_argument("--max-rules", type=int, default=20, help="candidates per run")
     learn.add_argument("--llm-max", type=int, default=60, help="max findings the AI reviews")
-    learn.add_argument("--no-c-memory", action="store_true",
-                       help="skip the C/C++ memory checks in the scans of the learning loop")
     learn.add_argument("--quiet", action="store_true")
     _add_llm_arguments(learn)
     learn.set_defaults(func=cmd_learn)
@@ -1134,7 +1145,7 @@ The options can come before or after the action and the path.""")
                        ("tools", "which optional tools (jadx, apksigner ...) are installed")):
         action = actions.add_parser(name, help=text, description=text)
         if name != "tools":
-            action.add_argument("path", nargs="?", help="app package or project folder")
+            action.add_argument("path", nargs="?", help="app package, source ZIP or project folder")
         _add_flutter_options(action, argparse.SUPPRESS)
     mobile.set_defaults(func=cmd_flutter, path=None)
 
@@ -1152,9 +1163,15 @@ The options can come before or after the action and the path.""")
     train.add_argument("--show-features", action="store_true")
     train.set_defaults(func=cmd_train)
 
-    ui = sub.add_parser("ui", help="start the web dashboard")
-    ui.add_argument("--port", type=int, default=8501)
+    ui = sub.add_parser("ui", help="start the web interface (http://127.0.0.1:8765)")
+    ui.add_argument("--port", type=int, default=None,
+                    help="port (default 8765; 8501 with --classic)")
+    ui.add_argument("--host", default=None,
+                    help="address to listen on (default 127.0.0.1; use 0.0.0.0 only with "
+                         "SCA_HOSTED=1 behind a trusted proxy)")
     ui.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    ui.add_argument("--classic", action="store_true",
+                    help="start the previous Streamlit dashboard (app.py) instead")
     ui.set_defaults(func=cmd_ui)
     return parser
 

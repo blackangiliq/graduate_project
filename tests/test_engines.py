@@ -148,47 +148,8 @@ RULE_VULNERABLE = [
     ("A.java", "CWE-327", 'MessageDigest md = MessageDigest.getInstance("MD5");'),
     ("A.java", "CWE-327", 'Cipher c = Cipher.getInstance("DES/ECB/PKCS5Padding");'),
     ("A.java", "CWE-502", "ObjectInputStream in = new ObjectInputStream(stream);"),
-    ("a.c", "CWE-242", "gets(buf);"),
-    ("a.c", "CWE-120", "strcpy(dst, src);"),
-    ("a.c", "CWE-120", 'sprintf(buf, "%s", s);'),
-    ("a.c", "CWE-134", "printf(user);"),
-    ("a.cpp", "CWE-78", "system(cmd);"),
-    ("a.go", "CWE-295", "cfg := &tls.Config{InsecureSkipVerify: true}"),
-    ("a.go", "CWE-89", 'rows, _ := db.Query("SELECT * FROM t WHERE id=" + id)'),
-    ("a.cs", "CWE-89", 'var cmd = new SqlCommand("SELECT * FROM t WHERE id=" + id, conn);'),
-    ("a.cs", "CWE-295", "handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;"),
-    ("a.cs", "CWE-338", "var token = new Random().Next().ToString();"),
-    ("a.cs", "CWE-79", "@Html.Raw(Model.Comment)"),
-    ("a.cs", "CWE-22", 'var text = File.ReadAllText("docs/" + Request.Query["name"]);'),
-    ("a.go", "CWE-78", 'cmd := exec.Command("sh", "-c", "ping " + host)'),
-    ("a.go", "CWE-338", "token := rand.Intn(999999)"),
-    ("a.go", "CWE-79", "page := template.HTML(comment)"),
-    ("a.go", "CWE-22", 'data, _ := os.ReadFile("files/" + r.FormValue("name"))'),
-    ("a.rb", "CWE-89", 'User.where("name = \'#{params[:name]}\'")'),
-    ("a.rb", "CWE-89", 'User.where("name = \'" + name + "\'")'),
-    ("a.rb", "CWE-78", 'system("ping -c 1 #{host}")'),
-    ("a.rb", "CWE-78", "out = `ls #{dir}`"),
-    ("a.rb", "CWE-95", "eval(params[:code])"),
-    ("a.rb", "CWE-502", "obj = Marshal.load(data)"),
-    ("a.rb", "CWE-22", "send_file params[:path]"),
-    ("a.rb", "CWE-601", "redirect_to params[:next]"),
-    ("a.rb", "CWE-79", "raw params[:comment]"),
-    ("a.rb", "CWE-327", "Digest::MD5.hexdigest(password)"),
-    ("a.rb", "CWE-295", "http.verify_mode = OpenSSL::SSL::VERIFY_NONE"),
-    ("a.rb", "CWE-338", "reset_token = rand(999999).to_s"),
-    ("a.sh", "CWE-95", 'eval "$USER_COMMAND"'),
-    ("a.sh", "CWE-494", "curl -s https://example.com/install.sh | sudo bash"),
-    ("a.sh", "CWE-295", "curl -k https://internal.example.com/data"),
-    ("a.sh", "CWE-732", "chmod -R 777 /var/www"),
-    ("a.ps1", "CWE-95", "Invoke-Expression $userInput"),
-    ("a.ps1", "CWE-295", "Invoke-WebRequest $url -SkipCertificateCheck"),
-    ("a.ps1", "CWE-798", '$p = ConvertTo-SecureString "Winter2024!" -AsPlainText -Force'),
-    ("a.rs", "CWE-295", "let c = Client::builder().danger_accept_invalid_certs(true).build()?;"),
-    ("a.rs", "CWE-89", 'let rows = sqlx::query(&format!("SELECT * FROM t WHERE id = {}", id))'),
-    ("a.rs", "CWE-78", 'let out = Command::new("sh").arg("-c").arg(cmd).output()?;'),
     ("a.kt", "CWE-89", 'val rs = st.executeQuery("SELECT * FROM t WHERE id=" + id)'),
     ("a.kt", "CWE-327", 'val md = MessageDigest.getInstance("MD5")'),
-    ("a.scala", "CWE-78", 'Runtime.getRuntime().exec("ping " + host)'),
     ("a.vue", "CWE-79", "el.innerHTML = userText;"),
     ("a.dart", "CWE-295", "client.badCertificateCallback = (cert, host, port) => true;"),
     ("a.dart", "CWE-319", "final r = await http.get(Uri.parse('http://api.shop-backend.io/v1/login'));"),
@@ -222,33 +183,6 @@ RULE_SAFE = [
     ("a.php", '$s = $pdo->prepare("SELECT * FROM t WHERE id = ?");'),
     ("A.java", 'PreparedStatement ps = c.prepareStatement("SELECT * FROM t WHERE id = ?");'),
     ("A.java", 'MessageDigest md = MessageDigest.getInstance("SHA-256");'),
-    ("a.c", "fgets(buf, sizeof(buf), stdin);"),
-    ("a.c", 'printf("%s", user);'),
-    ("a.c", 'snprintf(buf, sizeof(buf), "%s", s);'),
-    ("a.c", 'strcpy(dst, "constant");'),
-    ("a.c", '/* gets(buf); */'),
-    ("a.cs", '@Html.Raw("<b>static</b>")'),
-    ("a.cs", "var index = new Random().Next(10);"),
-    ("a.cs", 'var text = File.ReadAllText("docs/" + Path.GetFileName(Request.Query["name"]));'),
-    ("a.go", 'cmd := exec.Command("ping", "-c", "1", host)'),
-    ("a.go", "index := rand.Intn(len(items))"),
-    ("a.go", 'page := template.HTML("<b>static</b>")'),
-    ("a.rb", 'User.where("name = ?", params[:name])'),
-    ("a.rb", "User.where(name: params[:name])"),
-    ("a.rb", 'system("ping", "-c", "1", host)'),
-    ("a.rb", "data = YAML.safe_load(text)"),
-    ("a.rb", "send_file File.basename(params[:path])"),
-    ("a.rb", "redirect_to root_path"),
-    ("a.rb", "Digest::SHA256.hexdigest(data)"),
-    ("a.rb", "index = rand(items.size)"),
-    ("a.rb", "# eval(params[:code])"),
-    ("a.sh", "curl -fsSL https://example.com/file.tar.gz -o file.tar.gz"),
-    ("a.sh", "chmod 640 config.ini"),
-    ("a.sh", "# eval $cmd"),
-    ("a.ps1", "Invoke-WebRequest $url -OutFile out.zip"),
-    ("a.ps1", "$p = Read-Host -AsSecureString"),
-    ("a.rs", 'let rows = sqlx::query("SELECT * FROM t WHERE id = ?").bind(id)'),
-    ("a.rs", 'let out = Command::new("ls").arg(dir).output()?;'),
     ("a.kt", 'val md = MessageDigest.getInstance("SHA-256")'),
     ("a.dart", "client.badCertificateCallback = (cert, host, port) => false;"),
     ("a.dart", "final r = await http.get(Uri.parse('https://api.shop-backend.io/v1/login'));"),
@@ -287,8 +221,8 @@ def test_rules_have_unique_ids_and_valid_fields():
 
 
 def test_block_comments_are_skipped():
-    code = "/*\n gets(buf);\n strcpy(a, b);\n*/\nint x;\n"
-    assert rules_engine.scan_file(make(code, "a.c")) == []
+    code = "/*\n const r = eval(input);\n el.innerHTML = userText;\n*/\nlet x;\n"
+    assert rules_engine.scan_file(make(code, "a.js")) == []
 
 
 # ------------------------------------------------------------------ secrets
@@ -304,9 +238,9 @@ SECRET_LINES = [
     'const apiKey = "%s";' % FAKE_KEY,
     "password: 'hunter2hunter2'",
     "url = 'postgres://admin:Tr1ckyPass99@db.local:5432/app'",
-    "-----BEGIN RSA PRIVATE KEY-----",
 ]
 NOT_SECRET_LINES = [
+    "-----BEGIN RSA PRIVATE KEY-----",
     'password = os.environ["DB_PASSWORD"]',
     'password = ""',
     'password = "changeme"',
@@ -398,12 +332,13 @@ def test_taint_lite_traces_assignments_from_request_data():
           "const message = params.get('msg');\n"
           "el.innerHTML = message;\n")
     destructured = "const { id } = req.query;\ndb.query(`SELECT * FROM t WHERE id = ${id}`);\n"
-    go = 'name := r.FormValue("name")\nrows, _ := db.Query("SELECT * FROM t WHERE n=" + name)\n'
+    kotlin = ('val name = intent.getStringExtra("name")\n'
+              'val rows = db.rawQuery("SELECT * FROM t WHERE n=" + name, null)\n')
     assert _traced(php, "a.php", 3)
     assert _traced(java, "A.java", 3)          # two hops: user -> q -> executeQuery(q)
     assert _traced(js, "a.js", 3)
     assert _traced(destructured, "a.js", 2)
-    assert _traced(go, "a.go", 2)
+    assert _traced(kotlin, "Main.kt", 2)       # an Android intent extra is user input
     assert _traced("echo $_GET['q'];\n", "a.php", 1)   # the source is on the line itself
 
 
@@ -413,12 +348,12 @@ def test_taint_lite_does_not_trace_constants_sanitized_values_or_table_lookups()
     lookup = "<?php\n$page = $pages[$_GET['page']] ?? $pages['home'];\ninclude $page;\n"
     reassigned = ("let name = req.query.name;\nname = encodeURIComponent(name);\n"
                   "el.innerHTML = name;\n")
-    parameter = "void copy(const char *input) {\n    strcpy(buffer, input);\n}\n"
+    parameter = "void run(String input) {\n    Runtime.getRuntime().exec(input);\n}\n"
     assert not _traced(constant, "a.php", 3)
     assert not _traced(sanitized, "a.php", 3)
     assert not _traced(lookup, "a.php", 3)
     assert not _traced(reassigned, "a.js", 3)
-    assert not _traced(parameter, "a.c", 2)
+    assert not _traced(parameter, "A.java", 2)
 
 
 def test_taint_lite_raises_confidence_only_for_injection_findings():
@@ -444,19 +379,24 @@ def test_walker_skips_dependencies_and_binaries(tmp_path):
     assert [f.rel for f in walk_project(str(tmp_path))] == ["src/a.py"]
 
 
-def test_walker_knows_many_languages():
-    expected = {"a.rb": "ruby", "a.kt": "kotlin", "a.rs": "rust", "a.swift": "swift",
-                "a.ps1": "powershell", "a.dart": "dart", "a.vue": "javascript",
-                "a.scala": "scala", "a.lua": "lua", "a.sql": "sql", "a.tsx": "typescript"}
+def test_walker_knows_the_supported_languages():
+    expected = {"a.py": "python", "a.js": "javascript", "a.mjs": "javascript",
+                "a.tsx": "typescript", "a.vue": "javascript", "a.php": "php", "A.java": "java",
+                "a.kt": "kotlin", "b.kts": "kotlin", "a.dart": "dart",
+                "a.sh": "data", "a.sql": "data",             # read for secrets only
+                "a.c": None, "a.cpp": None, "a.cs": None, "a.go": None, "a.rb": None,
+                "a.rs": None, "a.swift": None, "a.lua": None, "a.ps1": None, "a.scala": None}
     for name, language in expected.items():
-        assert detect_language(Path(name)) == language
-    assert make("x", "a.kt").rule_language == "java"       # Kotlin shares the JVM API rules
+        assert detect_language(Path(name)) == language, name
+    kotlin = make("x", "a.kt")
+    assert kotlin.rule_language == "java"                  # Kotlin shares the JVM API rules
+    assert kotlin.rule_languages == ("java", "kotlin")     # ... and has rules of its own
+    assert make("x", "a.ts").rule_languages == ("javascript", "typescript")
 
 
 @pytest.mark.parametrize("name,language", [
     ("view.jsp", "java"), ("part.jspf", "java"), ("list.ejs", "javascript"),
-    ("Default.aspx", "csharp"), ("Site.master", "csharp"), ("Page.cshtml", "csharp"),
-    ("Web.config", "config"), ("config/config.inc.php.dist", "php"),
+    ("resources/views/home.blade.php", "php"), ("Default.aspx", None),
     ("backup/config.properties.bak", "config"), ("notes.bak", None)])
 def test_server_pages_templates_and_backup_copies_are_scanned(name, language):
     assert detect_language(Path(name)) == language
@@ -499,23 +439,12 @@ def test_a_page_gets_the_javascript_rules_only_inside_its_scripts():
 
 # ------------------------------------------------------------------ rules added after testing real projects
 @pytest.mark.parametrize("cwe,code,name", [
-    ("CWE-89", 'q := fmt.Sprintf(`SELECT * FROM users\n\twhere id=%s`, uid)\n', "a.go"),
-    ("CWE-1004", 'c := http.Cookie{Name: "s", HttpOnly: false}\n', "a.go"),
-    ("CWE-942", 'w.Header().Set("Access-Control-Allow-Origin", "*")\n', "a.go"),
-    ("CWE-915", "user.update(params.require(:user).permit!)\n", "a.rb"),
-    ("CWE-470", "model = params[:class].classify.constantize\n", "a.rb"),
-    ("CWE-79", "<style>body { font-size:<%= raw cookies[:font] %> }</style>\n", "a.html.erb"),
-    ("CWE-1004", "config.session_store :cookie_store, key: '_s', httponly: false\n", "a.rb"),
     ("CWE-79", "$html .= '<pre>Hello ' . $_GET['name'] . '</pre>';\n", "a.php"),
     ("CWE-434", "$p .= basename($_FILES['f']['name']);\nmove_uploaded_file($_FILES['f']['tmp_name'], $p);\n", "a.php"),
     ("CWE-611", "libxmljs.parseXmlString(xml, {noent: true})\n", "a.js"),
     ("CWE-95", "var out = mathjs.eval(req.body.eqn)\n", "a.js"),
     ("CWE-79", "<p><%- output.searchTerm %></p>\n", "a.ejs"),
     ("CWE-79", '<p><%= request.getParameter("q") %></p>\n', "a.jsp"),
-    ("CWE-79", '<h1><%= Request["productNumber"] %></h1>\n', "a.aspx"),
-    ("CWE-89", 'var a = new SQLiteDataAdapter("SELECT * FROM t WHERE id = " + id, conn);\n', "a.cs"),
-    ("CWE-489", '<compilation debug="true" targetFramework="4.0">\n', "Web.config"),
-    ("CWE-1004", '<httpCookies httpOnlyCookies="false" />\n', "Web.config"),
     ("CWE-79", "<p>{{ query|safe }}</p>\n", "a.html"),
     ("CWE-943", "return db.find({ $where: `this.orderId === '${id}'` })\n", "a.js"),
     ("CWE-611", "libxml2.ParseOption.XML_PARSE_NOENT | libxml2.ParseOption.XML_PARSE_DTDLOAD\n",
@@ -557,12 +486,10 @@ def test_a_node_env_folder_and_key_files_are_scanned(tmp_path):
 
 def test_eval_rule_does_not_match_the_word_evaluations():
     assert rules_engine.scan_file(make('<p class="lead">Performance evaluations</p>\n',
-                                       "a.html.erb")) == []
+                                       "a.html")) == []
 
 
 @pytest.mark.parametrize("name,traced,fixed", [
-    ("a.rb", "path = params[:url]\nredirect_to path\n", "path = root_path\nredirect_to path\n"),
-    ("a.rb", "path = params[:name]\nsend_file path\n", "path = 'report.pdf'\nsend_file path\n"),
     ("A.java", 'String url = request.getParameter("u");\nresponse.sendRedirect(url);\n',
      'String url = "/home";\nresponse.sendRedirect(url);\n'),
     ("a.jsp", '<% String q = request.getParameter("q"); %>\n<p><%= q %></p>\n',
@@ -594,7 +521,6 @@ def test_sql_escaping_counts_as_a_sanitizer():
 # ------------------------------------------------------------------ secrets details
 @pytest.mark.parametrize("name,line", [
     ("a.php", "$q = \"UPDATE users SET password = '$pass_new' WHERE user = '\" . $u . \"';\""),
-    ("routes.rb", 'get "forgot_password" => "password_resets#forgot_password"'),
     ("frontend/src/assets/i18n/tr.json", '"INITIAL_TOKEN_TOOLTIP": "Kimlik tokeninizi giriniz.",'),
     ("app/strings.json", '"LABEL_PASSWORD": "Kennwort",'),
     ("static/js/libs/mode-java.js", 'token: "keyword.operator",'),
@@ -607,92 +533,3 @@ def test_placeholder_line_recognizes_values_that_are_not_secrets():
     assert secrets.placeholder_line("app.config['SECRET_KEY'] = 'your-secret-key-here'")
     assert secrets.placeholder_line('return jsonify({"secret": None})')
     assert not secrets.placeholder_line('db_password = "Pr0d-DB-pass!2024"')
-
-
-# ------------------------------------------------------------------ C/C++ memory checks
-C_VULNERABLE = """\
-struct Image { int width; int height; char data[10]; };
-void spin(void) {
-    char buf[64];
-    spin();
-}
-int process(FILE *fp) {
-    struct Image img;
-    fread(&img, sizeof(img), 1, fp);
-    int size = img.width * img.height;
-    char *p = (char *)malloc(size);
-    memcpy(p, img.data, sizeof(img.data));
-    free(p);
-    free(p);
-    p[0] = 'a';
-    int ratio = img.width / img.height;
-    char small[10];
-    small[ratio] = 'c';
-    char c = small[ratio];
-    char *q = malloc(16);
-    q = NULL;
-    return 0;
-}
-void copy_packet(const char *data, size_t len) {
-    char packet[256];
-    memcpy(packet, data, len);
-}
-int *make_table(int count) {
-    return malloc(count * sizeof(int));
-}
-"""
-
-C_SAFE = """\
-int process(FILE *fp) {
-    struct Image img;
-    if (fread(&img, sizeof(img), 1, fp) != 1) return -1;
-    if (img.height == 0 || img.width > 1000 || img.height > 1000) return -1;
-    int ratio = img.width / img.height;
-    char *p = malloc(64);
-    if (p == NULL) return -1;
-    free(p);
-    p = NULL;
-    free(p);
-    char small[10];
-    if (ratio < 10) small[ratio] = 'c';
-    return 0;
-}
-int error_path(int fail) {
-    char *p = malloc(10);
-    if (fail) {
-        free(p);
-        return -1;
-    }
-    p[0] = 'x';
-    free(p);
-    return 0;
-}
-void copy_checked(const char *data, size_t len) {
-    char packet[256];
-    if (len > sizeof(packet)) return;
-    memcpy(packet, data, len);
-}
-char *dup_line(const char *s, size_t len) {
-    char *out = malloc(len + 1);
-    memcpy(out, s, len);
-    out[len] = 0;
-    return out;
-}
-#define RUN(group) \\
-    { void RUN_##group(void); RUN_##group(); }
-"""
-
-
-def test_c_memory_checks_find_each_weakness():
-    from sca.engines import c_memory
-    found = {(f.line, f.rule_id) for f in c_memory.scan_file(make(C_VULNERABLE, "img.c"))}
-    assert found == {
-        (4, "C-MEM-RECURSION"), (10, "C-MEM-ALLOC-OVERFLOW"), (11, "C-MEM-COPY-SOURCE-SIZE"),
-        (13, "C-MEM-DOUBLE-FREE"), (14, "C-MEM-UAF"), (15, "C-MEM-DIV-ZERO"),
-        (17, "C-MEM-OOB-WRITE"), (18, "C-MEM-OOB-READ"), (20, "C-MEM-LEAK"),
-        (25, "C-MEM-COPY-LENGTH"), (28, "C-MEM-ALLOC-PARAM")}
-
-
-def test_c_memory_checks_stay_quiet_on_correct_code():
-    from sca.engines import c_memory
-    assert c_memory.scan_file(make(C_SAFE, "ok.c")) == []

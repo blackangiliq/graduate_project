@@ -109,14 +109,14 @@ class Provider:
         return self._names
 
 
-AI_IMPACT = ("Run model requests billed to the owner's account (often hundreds of dollars a "
-             "day once the key is shared), and read what the account stores.",
-             "تشغيل طلبات النماذج على حساب صاحب المفتاح (غالباً مئات الدولارات يومياً بعد نشر "
-             "المفتاح)، وقراءة ما يخزنه الحساب.")
-NO_FREE_CHECK = ("The provider has no read-only request that proves a key works without "
-                 "spending credit, so the key is assessed without a live test.",
-                 "لا يوفر المزوّد طلب قراءة يثبت عمل المفتاح دون استهلاك رصيد، فيُقيَّم المفتاح دون "
-                 "اختبار حي.")
+AI_IMPACT = ("Depending on its scopes, a key may allow billed inference or consume quota. "
+             "A catalog check does not demonstrate generation or private-data access.",
+             "قد يسمح المفتاح حسب صلاحياته باستدلال مدفوع أو استهلاك الحصة. "
+             "فحص الفهرس لا يثبت توليد المحتوى أو الوصول لبيانات خاصة.")
+NO_FREE_CHECK = ("No bounded credential-specific read-only verification is configured; "
+                 "public catalogs alone do not establish key validity.",
+                 "لا يوجد فحص قراءة محدود ومخصص للتحقق من هذا الاعتماد؛ "
+                 "الفهارس العامة وحدها لا تثبت صلاحية المفتاح.")
 
 
 def _ai(pid: str, name: str, value: str, names: str, check: Optional[Check], extra: str = "",
@@ -147,7 +147,7 @@ PROVIDERS: Tuple[Provider, ...] = (
         Check("https://api.groq.com/openai/v1/models", ok="data"),
         docs="https://console.groq.com/docs/models"),
     _ai("xai", "xAI (Grok)", r"xai-[A-Za-z0-9]{60,100}", r"\bxai\b|grok",
-        Check("https://api.x.ai/v1/api-key", what="reads the key's own status"),
+        Check("https://api.x.ai/v1/api-key", ok="api_key_id", what="reads the key's own status"),
         docs="https://docs.x.ai/docs/api-reference"),
     _ai("openrouter", "OpenRouter", r"sk-or-v1-[a-f0-9]{64}", r"openrouter",
         Check("https://openrouter.ai/api/v1/key", ok="data",
@@ -203,13 +203,15 @@ PROVIDERS: Tuple[Provider, ...] = (
         None),
     _ai("speech", "Speech AI (Deepgram, AssemblyAI)", r"[a-f0-9]{32}|[a-f0-9]{40}",
         r"deepgram|assembly ?ai|voice-stt|speech ai", None),
+    _ai("cerebras", "Cerebras", r"csk-[A-Za-z0-9]{48}", r"cerebras", None,
+        docs="https://inference-docs.cerebras.ai/"),
+    _ai("sambanova", "SambaNova", r"[A-Za-z0-9_-]{32,128}", r"sambanova", None,
+        docs="https://docs.sambanova.ai/"),
     # ------------------------------------------------------------------ Google, Firebase
     Provider("google", "Google API key", "google", r"AIza[0-9A-Za-z_-]{35}",
              r"google|gemini|firebase|maps|\baiza",
-             ("Call every Google API the key is not restricted for, billed to the project "
-              "(Maps, Gemini, Translate ...), and use the quota of the app's users.",
-              "استدعاء كل واجهة Google غير مقيَّدة للمفتاح على حساب المشروع (الخرائط و Gemini "
-              "والترجمة ...) واستهلاك حصة مستخدمي التطبيق."),
+             ("Capabilities depend on enabled APIs and key restrictions. Only accepted probe operations establish observed access; other APIs and actual charges remain unverified.",
+              "تعتمد القدرات على الواجهات المفعّلة وقيود المفتاح. تثبت العمليات المقبولة في الفحص الوصول المرصود فقط؛ لم تُثبت صلاحيات الواجهات الأخرى أو التكاليف الفعلية."),
              ("billing", "quota"), 2, delegate="google",
              docs="https://cloud.google.com/docs/authentication/api-keys"),
     Provider("fcm_legacy", "Firebase Cloud Messaging server key", "messaging",
@@ -337,6 +339,22 @@ PROVIDERS: Tuple[Provider, ...] = (
              ("billing", "quota"), 1,
              Check("https://api.mapbox.com/tokens/v2", auth="query:access_token", ok="code",
                    what="asks Mapbox whether the token is valid")),
+    *(Provider(pid, name, "maps", pattern, r"\b" + pid + r"\b",
+               ("May consume map/geocoding quota according to the key's restrictions; client keys may be public by design.",
+                "قد يستهلك حصة الخرائط والترميز الجغرافي حسب قيود المفتاح؛ وقد تكون مفاتيح العميل عامة بطبيعتها."),
+               ("billing", "quota"), 1, no_check=NO_FREE_CHECK, docs=docs)
+      for pid, name, pattern, docs in (
+          ("maptiler", "MapTiler", r"[A-Za-z0-9_-]{16,64}", "https://docs.maptiler.com/cloud/api/authentication-key/"),
+          ("geoapify", "Geoapify", r"[A-Fa-f0-9]{32}", "https://apidocs.geoapify.com/"),
+          ("here", "HERE", r"[A-Za-z0-9_-]{32,64}", "https://www.here.com/docs/bundle/identity-and-access-management-developer-guide/page/topics/plat-using-apikeys.html"),
+          ("tomtom", "TomTom", r"[A-Za-z0-9]{32}", "https://developer.tomtom.com/how-to-get-tomtom-api-key"),
+          ("locationiq", "LocationIQ", r"[A-Za-z0-9.\-_]{20,64}", "https://docs.locationiq.com/docs/authentication"),
+      )),
+    Provider("onesignal", "OneSignal", "messaging", r"os_v2_(?:app|org)_[a-z2-7]{103}", r"onesignal",
+             ("A server authentication token may authorize notifications or app/account operations, depending on its scope.",
+              "قد يسمح رمز مصادقة الخادم بإشعارات أو عمليات التطبيق والحساب حسب صلاحياته."),
+             ("messaging", "account"), 3, no_check=NO_FREE_CHECK,
+             docs="https://documentation.onesignal.com/reference/keys-and-ids"),
     # ------------------------------------------------------------------ cloud
     Provider("aws", "Amazon Web Services", "cloud", r"(?:AKIA|ASIA)[0-9A-Z]{16}",
              r"\baws\b|amazon|\bakia",
@@ -394,6 +412,7 @@ ALONE: Tuple[Tuple[str, str], ...] = (
     ("sendgrid", r"SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}"), ("mailgun", r"key-[a-f0-9]{32}"),
     ("mapbox", r"(?:pk|sk|tk)\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"),
     ("aws", r"(?:AKIA|ASIA)[0-9A-Z]{16}"), ("sentry", r"sntry[us]_[A-Za-z0-9_=+/-]{40,}"),
+    ("cerebras", r"csk-[A-Za-z0-9]{48}"), ("onesignal", r"os_v2_(?:app|org)_[a-z2-7]{103}"),
 )
 _ALONE = tuple((pid, re.compile(pattern)) for pid, pattern in ALONE)
 
@@ -441,8 +460,10 @@ LEVELS = ((9.0, "critical"), (7.0, "high"), (4.5, "medium"), (2.0, "low"), (0.0,
 STATUS_TEXT: Dict[str, Pair] = {
     "valid": ("The key works: the service accepted it from outside the app.",
               "المفتاح يعمل: قبلته الخدمة من خارج التطبيق."),
-    "restricted": ("The service knows the key but refused this request: it works with limits.",
-                   "تعرف الخدمة المفتاح لكنها رفضت هذا الطلب: يعمل بقيود."),
+    "restricted": ("The operation was denied; this does not establish that the key is valid or safe.",
+                   "رُفضت العملية؛ لا يثبت ذلك أن المفتاح صالح أو آمن."),
+    "public_only": ("Only public configuration was returned; no private data or paid capability was demonstrated.",
+                    "أُعيدت إعدادات عامة فقط؛ لم يثبت الوصول لبيانات خاصة أو قدرة مدفوعة."),
     "invalid": ("The service rejected the key: revoked, expired or not complete.",
                 "رفضت الخدمة المفتاح: ملغى أو منتهي أو غير مكتمل."),
     "error": ("No conclusion: the request failed or the reply was unclear.",
@@ -468,7 +489,9 @@ def identify(value: str, hints: Sequence[str] = ()) -> Optional[Provider]:
         for provider_id, pattern in _ALONE:
             if pattern.fullmatch(value):
                 return BY_ID[provider_id]
-    return named[0] if named else None
+    # Names alone may describe a library (e.g. Google HTTP Client's test JWT/PEM),
+    # not the credential format. Only masked/absent values use name-only fallback.
+    return named[0] if named and not value else None
 
 
 def static_kind(item: Mapping[str, Any]) -> str:
@@ -492,6 +515,39 @@ def _redact(text: str, value: str) -> str:
     if not value:
         return text
     return text.replace(value, "[key]").replace(quote(value, safe=""), "[key]")
+
+
+def _accepted_payload(provider: Provider, payload: Any) -> bool:
+    """An HTTP 200 is not enough: require the provider's successful response shape."""
+    if provider.id in ("together", "langsmith"):
+        return isinstance(payload, list) and all(isinstance(item, dict) for item in payload)
+    if not isinstance(payload, dict) or payload.get("error") or payload.get("errors") \
+            or payload.get("success") is False or payload.get("ok") is False:
+        return False
+    if provider.id == "mapbox":
+        return payload.get("code") == "TokenValid"
+    if provider.id == "telegram":
+        return payload.get("ok") is True and isinstance(payload.get("result"), dict) \
+            and isinstance(payload["result"].get("id"), int)
+    if provider.id == "cloudflare":
+        return payload.get("success") is True and isinstance(payload.get("result"), dict) \
+            and payload["result"].get("status") == "active"
+    if provider.id == "notion":
+        return payload.get("object") == "user" and isinstance(payload.get("id"), str) and bool(payload["id"])
+    if provider.id == "xai" and any(payload.get(name) is True for name in
+                                   ("api_key_blocked", "api_key_disabled", "team_blocked")):
+        return False
+    field = provider.check.ok if provider.check else ""
+    if not field or field not in payload or payload[field] is None:
+        return False
+    expected = payload[field]
+    if field in ("name", "username", "id", "api_key_id", "email"):
+        return isinstance(expected, str) and bool(expected)
+    if field in ("models", "balance_infos", "indexes", "available", "locations", "scopes", "items"):
+        return isinstance(expected, list)
+    if field in ("account", "user", "subscription", "result"):
+        return isinstance(expected, dict)
+    return isinstance(expected, (dict, list)) if field == "data" else bool(expected)
 
 
 def live_check(value: str, provider: Provider, opener=None) -> Dict[str, Any]:
@@ -522,11 +578,12 @@ def live_check(value: str, provider: Provider, opener=None) -> Dict[str, Any]:
         "endpoint": _redact(url.split("?")[0], value), "host": host, "method": check.method,
         "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "key_sha256": hashlib.sha256(value.encode()).hexdigest(), "status": "error",
-        "docs": provider.docs}
+        "docs": provider.docs, "attempted": False}
     request = Request(url, method=check.method, headers=headers)
     opener = opener or build_opener(_NoRedirect)
     try:
         try:
+            evidence["attempted"] = True
             response = opener.open(request, timeout=TIMEOUT)
         except HTTPError as exc:
             response = exc
@@ -534,6 +591,7 @@ def live_check(value: str, provider: Provider, opener=None) -> Dict[str, Any]:
             code = int(getattr(response, "code", 0) or 0)
             raw = response.read(MAX_BODY + 1)
         evidence["http_status"] = code
+        evidence["response_truncated"] = len(raw) > MAX_BODY
         body = _redact(raw[:MAX_BODY].decode("utf-8", "replace"), value)
         evidence["response_excerpt"] = body[:600]
         payload: Any = None
@@ -541,9 +599,21 @@ def live_check(value: str, provider: Provider, opener=None) -> Dict[str, Any]:
             payload = json.loads(body)
         except ValueError:
             payload = None
-        if code == 200 and (not check.ok or (isinstance(payload, dict) and check.ok in payload)):
+        if code == 200 and not evidence["response_truncated"] and _accepted_payload(provider, payload):
             evidence["status"] = "valid"
             evidence["account"] = _account_facts(provider.id, payload)
+            evidence["interpretation"] = "Only the named operation succeeded; other permissions, billing and private data access were not tested."
+            if provider.category == "ai" and urlsplit(check.url).path.rstrip("/").endswith("/models"):
+                evidence["evidence_scope"] = "model_catalog"
+                evidence["interpretation"] = "Model catalog returned. Generation, billing, private data, and whether this catalog requires a key were not tested."
+            if provider.id == "mapbox" and value.startswith(("pk.", "tk.")):
+                evidence["status"] = "public_only"
+                evidence["evidence_scope"] = "public_token_metadata"
+                evidence["interpretation"] = "Mapbox confirmed token metadata. Public-token validity does not demonstrate misuse, unrestricted origin access, or private-data permissions."
+        elif provider.id == "mapbox" and isinstance(payload, dict) and payload.get("code") in \
+                ("TokenMalformed", "TokenInvalid", "TokenExpired", "TokenRevoked"):
+            evidence["status"] = "invalid"
+            evidence["reason"] = payload["code"]
         elif code in (401,) or (code == 404 and auth == "path") or (
                 code == 400 and provider.id in ("telegram",)):
             evidence["status"] = "invalid"
@@ -665,6 +735,23 @@ def aws_check(access_key: str, secret_key: str, opener=None) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------- danger
+_GOOGLE_OPERATIONS: Dict[str, Pair] = {
+    "geocoding": ("Google Geocoding API", "واجهة Google للترميز الجغرافي"),
+    "timezone": ("Google Time Zone API", "واجهة Google للمناطق الزمنية"),
+    "elevation": ("Google Elevation API", "واجهة Google للارتفاعات"),
+    "youtube": ("YouTube public categories", "فئات YouTube العامة"),
+    "gemini_models": ("Gemini model catalog", "فهرس نماذج Gemini"),
+    "firebase_config": ("Firebase public configuration", "إعدادات Firebase العامة"),
+    "translation_languages": ("Cloud Translation language catalog", "فهرس لغات Cloud Translation"),
+}
+_GOOGLE_DAMAGE: Dict[str, Pair] = {
+    "billing": ("Potential costs depend on project pricing and billing settings; actual charges were not established.",
+                "التكاليف المحتملة تعتمد على تسعير المشروع وإعدادات الفوترة؛ لم تُثبت رسوم فعلية."),
+    "quota": ("Potential quota consumption is limited to accepted operations; remaining quota and limits were not measured.",
+              "استهلاك الحصة المحتمل يخص العمليات المقبولة فقط؛ لم تُقَس الحصة المتبقية أو حدودها."),
+}
+
+
 def _level(score: float) -> str:
     return next(name for floor, name in LEVELS if score >= floor)
 
@@ -676,6 +763,45 @@ def assess(item: Mapping[str, Any], live: Optional[Mapping[str, Any]] = None,
     error | not_testable), or None when the key was not tested."""
     hints = [str(item.get(k) or "") for k in ("rule_id", "type", "service", "advice")]
     provider = identify(value or "", hints)
+    from .engines.public_fixtures import identify_public_fixture, fixture_for_digest
+    fixture = identify_public_fixture(value) if value else None
+    if not value and item.get("advice") == "public_fixture":
+        provenance = item.get("provenance") or {}
+        if isinstance(provenance, Mapping):
+            fixture = fixture_for_digest(str(provenance.get("digest_kind") or ""),
+                                         str(provenance.get("sha256") or ""))
+    if fixture:
+        reason = ("This exact value matches published SDK test material; its presence alone does not establish a production secret leak.",
+                  "تطابق هذه القيمة تماماً مادة اختبار SDK منشورة؛ وجودها وحده لا يثبت تسريب سر إنتاجي.")
+        return {"danger": 1.0, "level": "info", "status": "not_testable", "provider": "",
+                "provider_name": fixture["library"], "category": "public_fixture",
+                "impact": ["No app-owned privileged or billable access was established. Verify the public fixture is used only for testing or capability probes; production trust/signing with it would require remediation.",
+                           "لم يثبت وصول مميز أو مدفوع يخص التطبيق. تحقق أن العينة العامة للاختبار أو فحص القدرات فقط؛ استخدامها للثقة أو التوقيع الإنتاجي يتطلب معالجة."],
+                "damage": [], "damage_kinds": [], "reasons": [list(reason)], "testable": False,
+                "no_check": ["Not sent for live verification: exact known public SDK test fixture.",
+                             "لا تُرسل للتحقق الحي: عينة اختبار SDK عامة معروفة ببصمتها المطابقة."],
+                "public_fixture": True, "provenance": fixture, "docs": fixture["source"]}
+    from .engines.public_client_keys import identify_public_client_key, key_for_digest
+    public_sdk = identify_public_client_key(value) if value else None
+    # Saved masked inventories keep the exact digest and its registry provenance.
+    if not value and item.get("advice") == "public_sdk":
+        provenance = item.get("provenance") or {}
+        digest = str(item.get("value_sha256") or "")
+        if isinstance(provenance, Mapping) and provenance.get("sha256") == digest:
+            public_sdk = key_for_digest(digest)
+    if public_sdk:
+        reason = ("This exact value is a vendor-published SDK initialization key, not an app-owned privileged credential.",
+                  "هذه القيمة مطابقة تماماً لمفتاح تهيئة SDK منشور من المزوّد، وليست اعتماداً مميزاً يملكه التطبيق.")
+        no_check = ("Not sent for live verification: this exact public SDK initialization value is identified by its published fingerprint.",
+                    "لا يُرسل للتحقق الحي: عُرفت قيمة تهيئة SDK العامة هذه ببصمتها المنشورة المطابقة تماماً.")
+        return {"danger": 1.0, "level": "info", "status": str((live or {}).get("status") or "not_testable"),
+                "provider": provider.id if provider else "google",
+                "provider_name": provider.name if provider else "Google API key", "category": "google",
+                "impact": ["No app-owned privileged access or billable capability is established by this SDK constant.",
+                           "لا يثبت هذا الثابت في SDK وصولاً مميزاً يخص التطبيق أو قدرة مدفوعة على حسابه."],
+                "damage": [], "damage_kinds": [], "reasons": [list(reason)],
+                "testable": False, "no_check": list(no_check), "public_sdk": True,
+                "provenance": public_sdk, "docs": public_sdk["source"]}
     kind = static_kind(item) if provider is None else ""
     severity = str(item.get("severity") or "medium").lower()
     score = SEVERITY_BASE.get(severity, 5.0)
@@ -688,7 +814,7 @@ def assess(item: Mapping[str, Any], live: Optional[Mapping[str, Any]] = None,
         impact, damage, weight, no_check = STATIC_KINDS[kind]
         category = kind
     score += {1: -1.0, 2: 0.0, 3: 1.0}.get(weight, 0.0)
-    public = bool(item.get("public"))
+    public = bool(item.get("public")) or bool(provider and provider.id == "mapbox" and value.startswith(("pk.", "tk.")))
     if public:
         score = min(score, 2.5)
         reasons.append(("Public by design: meant to ship in apps (check its restrictions).",
@@ -723,11 +849,66 @@ def assess(item: Mapping[str, Any], live: Optional[Mapping[str, Any]] = None,
         score = min(score, 1.0)
         reasons.append(("Dismissed by the reviewer.", "استبعده المراجع."))
     status = str((live or {}).get("status") or "untested")
-    if status == "valid":
-        score = max(score, 8.0 if weight >= 2 else 6.0) + 1.0
-        reasons.insert(0, STATUS_TEXT["valid"])
+    # Old saved results called a public Firebase config response a valid secret.
+    details = (live or {}).get("details") or {}
+    accepted = [r for r in details.get("results", []) if isinstance(r, dict) and
+                r.get("outcome") == "accepted_from_scanner" and r.get("attempted") is not False
+                and r.get("http_status") in (None, 200) and not r.get("response_truncated")] \
+        if isinstance(details, dict) else []
+    google = provider is not None and provider.id == "google"
+    accepted_ids = list(dict.fromkeys(str(r.get("service_id")) for r in accepted
+                                     if r.get("service_id") in _GOOGLE_OPERATIONS)) if google else []
+    scoped_evidence = {}
+    if status == "valid" and provider is not None and provider.id == "google" and accepted \
+            and all(r.get("service_id") == "firebase_config" for r in accepted):
+        status = "public_only"
+    if google and status in ("valid", "public_only"):
+        scoped_evidence = {"accepted_operations": [
+            {"service_id": sid, "name": list(_GOOGLE_OPERATIONS[sid])} for sid in accepted_ids],
+            "evidence_scope": "accepted_google_operations" if accepted_ids else "no_operation_evidence"}
+        names = [", ".join(_GOOGLE_OPERATIONS[sid][lang] for sid in accepted_ids) for lang in (0, 1)]
+        damage = ()
+        if any(sid in ("geocoding", "timezone", "elevation") for sid in accepted_ids):
+            status, score, damage = "valid", 7.0, ("billing", "quota")
+            impact = ("Accepted from this scanner: %s. These Maps operations may consume quota or incur costs; actual charges, access to private data and access to other APIs were not established." % names[0],
+                      "قُبلت من هذا الفاحص: %s. قد تستهلك عمليات الخرائط هذه الحصة أو تترتب عليها تكاليف؛ لم تُثبت رسوم فعلية أو صلاحية قراءة بيانات خاصة أو الوصول إلى واجهات أخرى." % names[1])
+            reasons.insert(0, ("Only the listed operations succeeded from this network and time; global key restrictions remain unknown.",
+                               "نجحت العمليات المذكورة فقط من هذه الشبكة ووقت الفحص؛ تبقى قيود المفتاح العامة غير معروفة."))
+        elif accepted and all(r.get("service_id") == "firebase_config" for r in accepted):
+            status, score = "public_only", 2.5
+            impact = ("Accepted operation: Firebase public configuration. This client configuration response does not establish database access, privileged authority or billable operations.",
+                      "العملية المقبولة: إعدادات Firebase العامة. لا تثبت استجابة إعدادات العميل وصولاً إلى قاعدة البيانات أو صلاحيات مميزة أو عمليات مدفوعة.")
+            reasons.insert(0, STATUS_TEXT["public_only"])
+        elif accepted_ids:
+            score = 4.5
+            impact = ("Accepted catalog operations: %s. Only public catalog metadata was returned; generation, translation, private data and actual charges were not established." % names[0],
+                      "عمليات الفهرس المقبولة: %s. أُعيدت بيانات فهرس عامة فقط؛ لم يُثبت توليد المحتوى أو الترجمة أو قراءة البيانات الخاصة أو رسوم فعلية." % names[1])
+            reasons.insert(0, ("Catalog access does not establish access to the service's paid operations.",
+                               "الوصول إلى الفهرس لا يثبت الوصول إلى العمليات المدفوعة للخدمة."))
+        else:
+            score = 2.5 if status == "public_only" else min(score, 4.5)
+            impact = ("No accepted Google operation is documented in this result; the saved status alone does not establish API capabilities, private-data access or actual charges.",
+                      "لا توجد عملية Google مقبولة موثقة في هذه النتيجة؛ لا تثبت الحالة المحفوظة وحدها قدرات الواجهات أو الوصول إلى بيانات خاصة أو رسوم فعلية.")
+            reasons.insert(0, ("Operation-level evidence is unavailable; no specific capability is inferred.",
+                               "أدلة العمليات غير متاحة؛ لا تُستنتج قدرة محددة."))
+    elif status == "public_only":
+        score = min(score, 3.0)
+        reasons.insert(0, STATUS_TEXT["public_only"])
+    elif status == "valid":
+        metadata_only = (isinstance(details, dict) and details.get("evidence_scope") == "model_catalog") or \
+            bool(accepted and all(r.get("service_id") in
+                                  ("firebase_config", "gemini_models", "translation_languages", "youtube")
+                                  for r in accepted))
+        if metadata_only:
+            score = max(score, 4.5)
+            reasons.insert(0, ("Only catalog metadata was returned; paid operations and private-data access remain untested.",
+                               "أُعيدت بيانات فهرس فقط؛ لم تُختبر العمليات المدفوعة أو قراءة البيانات الخاصة."))
+        else:
+            score = max(score, 8.0 if weight >= 2 else 6.0) + 1.0
+            reasons.insert(0, STATUS_TEXT["valid"])
     elif status == "restricted":
-        score = max(score - 0.5, 4.0)
+        # A denied operation must not increase the estimated risk of a public key.
+        score = max(score - 0.5, 0.0)
         reasons.insert(0, STATUS_TEXT["restricted"])
     elif status == "invalid":
         score = min(score, 3.0)
@@ -742,18 +923,29 @@ def assess(item: Mapping[str, Any], live: Optional[Mapping[str, Any]] = None,
         "danger": score, "level": _level(score), "status": status,
         "provider": provider.id if provider else "", "provider_name":
             provider.name if provider else "", "category": category,
-        "impact": list(impact), "damage": [list(DAMAGE[d]) for d in damage if d in DAMAGE],
+        "impact": list(impact), "damage": [list((_GOOGLE_DAMAGE if google else DAMAGE)[d])
+                                             for d in damage if d in (_GOOGLE_DAMAGE if google else DAMAGE)],
         "damage_kinds": list(damage), "reasons": [list(r) for r in reasons],
         "testable": bool(provider and (provider.check or provider.delegate)),
         "no_check": list(no_check) if (provider is None or not (provider.check or provider.delegate))
         else ["", ""],
         "docs": provider.docs if provider else "",
+        **scoped_evidence,
     }
 
 
 def key_ref(item: Mapping[str, Any]) -> str:
     """A stable reference of a key of the inventory, the same in a fresh scan (raw values)
     and in the saved one (masked values): its rule, type, service and first place."""
+    legacy = legacy_key_ref(item)
+    digest = str(item.get("value_sha256") or "")
+    if re.fullmatch(r"[0-9a-f]{64}", digest):
+        return hashlib.sha256((legacy + "|" + digest).encode()).hexdigest()[:16]
+    return legacy
+
+
+def legacy_key_ref(item: Mapping[str, Any]) -> str:
+    """Location-based key reference retained only for unambiguous old scan results."""
     places = [loc for loc in item.get("locations") or [] if isinstance(loc, Mapping)]
     first = places[0] if places else {}
     text = "|".join(str(x) for x in (item.get("rule_id"), item.get("type"), item.get("service"),
@@ -761,22 +953,30 @@ def key_ref(item: Mapping[str, Any]) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
 
 
+def lookup_check(item: Mapping[str, Any], checks: Mapping[str, Any], items=()):
+    """Find a kept check; never attach ambiguous legacy evidence to two different keys."""
+    current = checks.get(key_ref(item))
+    if current is not None:
+        return current
+    legacy = legacy_key_ref(item)
+    if sum(legacy_key_ref(other) == legacy for other in items) > 1:
+        return None
+    return checks.get(legacy)
+
+
 # ---------------------------------------------------------------------- backend resources
 # the outcome of a Firebase / backend resource check (sca/firebase_check.py) -> is the data
 # reachable without signing in? status valid = exposed, invalid = authentication required.
 RESOURCE_OUTCOME: Dict[str, Tuple[str, str, Pair]] = {
-    "anonymous_operation_allowed": ("valid", "critical",
-        ("Open without authentication: the database or storage answers anyone who knows the "
-         "address, with no sign-in.",
-         "مفتوح دون مصادقة: تستجيب قاعدة البيانات أو التخزين لأي شخص يعرف العنوان دون تسجيل دخول.")),
-    "anonymous_content_read_confirmed": ("valid", "critical",
-        ("Public content read without authentication: a stored object was downloaded without "
-         "signing in.",
-         "قراءة محتوى عام دون مصادقة: نُزّل كائن مخزّن دون تسجيل دخول.")),
+    "anonymous_operation_allowed": ("valid", "medium",
+        ("The exact anonymous read/list operation succeeded. Public access may be intentional; review the returned data and this path's rules.",
+         "نجحت عملية القراءة أو السرد المجهول المحددة. قد يكون النشر العام مقصوداً؛ راجع البيانات المعادة وقواعد هذا المسار.")),
+    "anonymous_content_read_confirmed": ("valid", "high",
+        ("A bounded content sample was returned for this exact object without authentication. Its sensitivity and intended audience still need review.",
+         "أُعيدت عينة محتوى محدودة لهذا الكائن دون مصادقة. ما زالت حساسية المحتوى والجمهور المقصود بحاجة للمراجعة.")),
     "anonymous_operation_denied": ("invalid", "low",
-        ("Authentication required: the service refused the anonymous request (the rules "
-         "protect this path).",
-         "المصادقة مطلوبة: رفضت الخدمة الطلب المجهول (القواعد تحمي هذا المسار).")),
+        ("The service refused this anonymous operation. Other paths, signed-in permissions and writes were not tested.",
+         "رفضت الخدمة هذه العملية المجهولة. لم تُختبر المسارات الأخرى أو صلاحيات المستخدم المسجل أو الكتابة.")),
     "anonymous_content_read_denied": ("invalid", "low",
         ("Authentication required for the object.", "المصادقة مطلوبة للكائن.")),
     "not_found_or_unavailable": ("error", "info",
@@ -810,23 +1010,45 @@ def assess_resource(evidence: Mapping[str, Any]) -> Dict[str, Any]:
     data reachable without authentication? (sca/firebase_check.py gives the outcome.)"""
     outcome = str(evidence.get("outcome") or "inconclusive")
     status, level, reason = RESOURCE_OUTCOME.get(outcome, RESOURCE_OUTCOME["inconclusive"])
-    kind = str(evidence.get("operation") or evidence.get("kind") or "")
+    kind = str(evidence.get("resource_operation") or evidence.get("operation") or evidence.get("kind") or "")
+    if kind == "storage_list_pages":
+        kind = "storage_list"
     name = RESOURCE_KIND.get(kind, (kind or "Backend resource", kind or "مورد خلفي"))
     exposed = status == "valid"
-    score = 9.5 if exposed else (3.0 if status == "invalid" else 1.0)
-    impact = (("Read the project's stored data (records, files) without any account; data can "
-               "be harvested at scale.",
-               "قراءة بيانات المشروع المخزّنة (سجلات، ملفات) دون أي حساب؛ ويمكن جمعها على نطاق واسع.")
-              if exposed else
-              ("The service requires authentication for this path.",
-               "تتطلب الخدمة المصادقة لهذا المسار."))
+    score = (8.0 if outcome == "anonymous_content_read_confirmed" else 6.0) if exposed else \
+        (3.0 if status == "invalid" else 1.0)
+    impact = (("Only the displayed path and operation were accessible anonymously. Metadata listing does not demonstrate file-content or write access.",
+               "أمكن الوصول المجهول للمسار والعملية المعروضين فقط. سرد البيانات الوصفية لا يثبت قراءة محتوى الملفات أو الكتابة.")
+              if exposed else ("This anonymous request was refused; no global protection claim.",
+                               "رُفض هذا الطلب المجهول؛ لا يعني ذلك حماية عامة.") if status == "invalid" else
+              ("No access or authentication conclusion from the available evidence.",
+               "لا استنتاج عن الوصول أو المصادقة من الأدلة المتاحة."))
+    damages = ["data", "privacy"] if exposed else []
+    # New bounded Firebase evidence distinguishes empty replies, names/metadata and
+    # actual records. A successful null response does not demonstrate exposed data.
+    if outcome == "anonymous_operation_allowed" and "records_returned" in evidence:
+        if evidence.get("records_returned") == 0 and not evidence.get("has_data"):
+            score, damages = 1.0, []
+            reason = ("The request succeeded but returned no records; resource existence and access to other paths remain unknown.",
+                      "نجح الطلب لكنه لم يُعد سجلات؛ لا يثبت وجود المورد أو الوصول للمسارات الأخرى.")
+            impact = ("No record content was observed in this bounded response.",
+                      "لم يُرصد محتوى سجلات ضمن هذا الرد المحدود.")
+        elif evidence.get("has_data") and not evidence.get("content_read"):
+            score, damages = 2.0, []
+            reason = ("Only child names or object metadata were returned; file and record content were not demonstrated.",
+                      "أُعيدت أسماء عناصر أو بيانات كائنات وصفية فقط؛ لم تثبت قراءة محتوى ملفات أو سجلات.")
+        elif evidence.get("content_read"):
+            score = 5.0
+            impact = ("A bounded record sample was anonymously readable. Review its intended audience and sensitivity; private-data exposure is not established merely by a successful read.",
+                      "أمكنت قراءة عينة سجلات محدودة دون مصادقة. راجع الجمهور المقصود وحساسية البيانات؛ نجاح القراءة وحده لا يثبت تسرب بيانات خاصة.")
     return {
-        "danger": round(score, 1), "level": level, "status": status,
+        "danger": round(score, 1), "level": _level(score), "status": status,
         "provider": "firebase", "provider_name": "Firebase",
-        "service_name": list(name), "category": "data", "authenticated": not exposed,
+        "service_name": list(name), "category": "data",
+        "authenticated": False if exposed else True if status == "invalid" else None,
         "impact": list(impact),
-        "damage": [list(DAMAGE[d]) for d in (("data", "privacy") if exposed else ())],
-        "damage_kinds": ["data", "privacy"] if exposed else [],
+        "damage": [list(DAMAGE[d]) for d in damages],
+        "damage_kinds": damages,
         "reasons": [list(reason)],
         "testable": True, "no_check": ["", ""],
         "docs": "https://firebase.google.com/docs/rules",

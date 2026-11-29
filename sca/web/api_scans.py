@@ -210,13 +210,15 @@ def app_facts(request: Request) -> Dict[str, Any]:
 def inventory(request: Request) -> Dict[str, Any]:
     entry = entry_of(request)
     with entry.lock:
-        view = views.inventory_view(entry.result)
+        view = views.inventory_view(entry.result, local_view=request.state.local_view)
     if view is None:
         return {"present": False, "endpoints": [], "hosts": [], "keys": [], "calls": [],
                 "paths": [], "config": [], "env": [], "alerts": [], "firebase": None,
                 "warnings": [], "summary": {}}
     view["present"] = True
     view["key_checks"] = not request.state.hosted
+    view["active_key_jobs"] = [job.id for job in request.state.jobs.running("keys")
+                               if getattr(job, "key_scan_id", None) == entry.sid]
     return view
 
 

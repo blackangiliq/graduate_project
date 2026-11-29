@@ -170,8 +170,8 @@ Every key, token and password the scan finds is listed on **Results → APIs & k
 service and category (AI model, cloud, payment, messaging ...), **Detected by** (every rule
 that reported it, as links to the rule), where it is, its **Danger** (a score out of 10, a
 level and the kinds of damage) and its **Live test**. Summary cards above the table count
-the keys, the dangerous keys (high or critical), the keys that still work (or those not
-tested yet) and the addresses. A row opens to show what an attacker can do with the key,
+the keys, the dangerous keys (high or critical), accepted operations (or keys not
+tested yet) and the addresses. A row opens to show the key's potential impact,
 every kind of damage, why it got this danger, what to do, and the result of the live test
 with the account facts the provider returned and the evidence.
 
@@ -179,9 +179,24 @@ with the account facts the provider returned and the evidence.
 dismissed a result (`sca/keyrisk.py`), and also checks every discovered Firebase resource.
 Every check only reads: nothing is written, changed or deleted.
 
-- **Live test.** 33 of the 44 providers in the catalog (18 of them AI providers) have a
-  read-only request to the provider's own HTTPS address that proves a key works without
-  changing anything: a model list (OpenAI, Anthropic, Groq, Mistral, Cohere, Fireworks,
+The local key table shows complete retained values, a copy button, the detection rules,
+source locations and the latest danger assessment. Each key expands into individual
+operations with their HTTP status, outcome and reason. Counters distinguish attempted,
+successful, denied, invalid-credential, inconclusive and unattempted checks. They count
+actual operations, not keys: one Google key can have several service checks. The totals
+describe the latest saved results and survive reloading the page; exports include them.
+A successful public Firebase configuration read does not establish private data access,
+and a denied request does not prove a key is valid or universally safe.
+
+Known public SDK initialization keys remain visible with exact-fingerprint provenance.
+For example, the documented OneSignal Firebase initialization constant is not treated
+as an application-owned server secret. Private OneSignal API keys are still detected.
+Only an exact known fingerprint receives this classification; other Google keys keep
+their own findings and service-check results.
+
+- **Live test.** 34 of the 52 providers in the catalog (15 of them AI providers) have a
+  configured, bounded read-only operation at the provider's own HTTPS address, including
+  the conditional AWS key-pair check: a model list (OpenAI, Anthropic, Groq, Mistral, Cohere, Fireworks,
   Together AI), key or account information (OpenRouter, xAI, Hugging Face, Replicate,
   ElevenLabs), a balance (DeepSeek, Stripe), LangSmith sessions, Pinecone indexes, the
   Google services check (`google_key_check`, Gemini keys included), the GitHub, GitLab and
@@ -189,34 +204,47 @@ Every check only reads: nothing is written, changed or deleted.
   Airtable, Heroku, Square, Telegram, Discord, SendGrid, Mailgun and Mapbox. An AWS access
   key is checked with a signed STS `GetCallerIdentity` request when its secret key is found
   next to it. Requests never follow a redirect, time out after 15 s, and the key is removed
-  from everything that is kept. The result is *works*, *works with restrictions*,
-  *rejected* or *no conclusion*.
-- **Assessment.** A key no request can test (a password, a private key, a webhook (a request
+  from every retained network-evidence field. The result is *operation accepted*,
+  *request denied*, *credential rejected*, *public metadata only* or *inconclusive*.
+  A successful model catalog request does not establish generation, billing or private-data
+  access. Google checks cover seven operations: Geocoding, Time Zone, Elevation, YouTube
+  categories, Gemini models, Firebase public configuration and Translation languages.
+- **Assessment.** A key without a configured verification (a password, a private key, a webhook (a request
   would post a message), a Twilio or PayPal key without its pair, a Supabase `service_role`
-  token, an FCM legacy server key, a provider without a free read-only request) is assessed
+  token, an FCM legacy server key, a provider without a bounded credential-specific read-only check) is assessed
   from what it is and where it is.
 - **Danger.** `assess()` combines the severity, what a working key of that provider allows,
   where the key is (inside an app package anyone can extract it; only in test code; public
   by design; a known public test key; an expired JWT; a `service_role` token) and the live
-  result (works: up to critical; restricted; rejected: low) into a score from 0 to 10 and
+  operation evidence into a score from 0 to 10 and
   a level: critical from 9, high from 7, medium from 4.5, low from 2, else info. The kinds
   of damage are costs, data, changes, account, messages, money, code (supply chain),
   infrastructure, identity, privacy and quota, in English and Arabic.
+  Google assessments name only the operations actually accepted: externally accepted
+  Maps operations are high (7/10), public Firebase configuration alone is low (2.5/10),
+  and known SDK fixtures are informational (1/10). Possible billing/quota impact is not
+  a claim that charges occurred, private data was read, or all Google APIs are usable.
+  These are triage estimates, not computed CVSS scores.
 - **Backend access without signing in (Firebase).** Every Firebase resource the scan found
   (the Realtime Database, a Storage bucket or object, a Firestore document or collection)
-  gets one anonymous, read-only request (`sca/firebase_check.py`) and a danger
-  (`keyrisk.assess_resource`): if it answers without authentication it is **open**
-  (status *valid*, danger critical, "No authentication required"); if it refuses, it is
-  **protected** (status *invalid*, danger low, "Authentication required"); anything else is
-  *no conclusion*. The table **Backend access without signing in (Firebase)** on the same
-  page shows the resource, its address, Authentication (*Required* or *None (open)*), the
+  gets bounded anonymous, read-only checks (`sca/firebase_check.py`) and a danger
+  (`keyrisk.assess_resource`). New evidence distinguishes empty responses (1/10), names
+  or metadata only (2/10), and bounded record content (5/10, provisional). Older saved
+  allowed read/list evidence without record counts retains its previous 6/10 estimate.
+  A shallow database read or storage metadata listing does not demonstrate file-content
+  or write access. An explicitly requested one-byte file-content read is high (8/10), with
+  the sensitivity and intended audience still requiring review. A refused anonymous
+  operation is *invalid*, low (3/10), without claiming every path is protected. Not found,
+  unavailable, untested or unclear results leave authentication **unknown** (`null`).
+  By default, one listing page is checked and file content is not downloaded.
+  The table **Backend access without signing in (Firebase)** shows the resource, its address, the observed authentication outcome, the
   Danger and the Live test, with the full evidence in each row; each resource also has its
   own **Check** button.
 
 The results of keys and resources are saved with the scan (`ScanResult.key_checks`) and written back to the
 history, so they are shown again after a reload, and they go into the reports: the HTML and
 PDF reports get the columns Danger, Damage and Live test, and the JSON report has
-`key_checks`. The keys of AI providers are found by 15 built-in rules
+`key_checks`. The keys of AI providers are found by built-in rules
 (`sca/rules/ai_keys.yaml`: Groq, xAI, OpenRouter, Replicate, Fireworks, ElevenLabs,
 LangSmith, Pinecone and Together AI by their prefixes; DeepSeek, Mistral, Azure OpenAI,
 OpenAI-style `sk-` keys, Deepgram/AssemblyAI and 64-hex Together keys by the name next to
@@ -224,8 +252,31 @@ them), by the imported Gitleaks rules (OpenAI, Anthropic, Cohere, Hugging Face, 
 and by the secrets engine (Google keys, Gemini included). Tests:
 `tests/test_key_risk.py` and `tests/test_mobile_keys.py` (an APK with keys hidden in compiled
 Dart strings, DEX strings, string resources, assets and a bundled `.env`: each found once,
-named, masked and assessed). The danger is this tool's estimate, not a measured loss, and a
+named and assessed, with original values retained for the local interface and reports).
+The danger is this tool's estimate, not a measured loss, and a
 rejected request does not prove that a key is safe.
+
+Six contextual rules in `sca/rules/maps_service_keys.yaml` add SambaNova and the mapping
+services MapTiler, Geoapify, HERE, TomTom and LocationIQ. They require provider context
+for ambiguous formats. Existing imported rules identify Cerebras and OneSignal server
+tokens. The catalogue explains which providers have a configured live operation and
+which receive only a static assessment; recognition alone does not mean a key was tested.
+
+The **API checks** pane also runs anonymous GET requests sequentially against discovered
+API addresses and resolvable base/path pairs. The History page can check the newest saved
+scan of every app in one job, including its keys. Each endpoint keeps its actual HTTP
+result, returned record count, risk estimate, discovery source and bounded response text.
+The counters distinguish endpoint attempts from HTTP request attempts, including soft-404 control
+requests, and cancellation preserves completed results.
+
+Optional Firebase discovery tests a small, visible dictionary of configuration/public
+paths on observed RTDB databases and explicit Firestore project IDs. Guesses remain
+marked as guesses. Content reads default to 10 immediate records and 32 KiB; child names,
+Storage metadata, empty responses and truncated bodies are shown separately. Public data
+is not automatically classified as a private-data breach. Generic API reads use the byte
+limit, since a server need not honor pagination. Excluded SDK URLs, unresolved paths and
+budget omissions stay visible. Saved responses are retained in `endpoint_checks` and
+included as escaped evidence in HTML and structured evidence in JSON exports.
 
 Command line:
 
@@ -280,7 +331,7 @@ Click the image to enlarge it. Arabic version: [docs/images/pipeline.ar.png](doc
 |---|---|---|
 | 0. Input | `sca/web/`, `web/`, `app.py`, `sca/__main__.py` | Web interface: a standard-library HTTP server (`http.server`) with a JSON API and a React + TypeScript front-end; the classic Streamlit dashboard (`--classic`); argparse command line; tkinter folder dialog |
 | 1. Collect | `sca/walker.py`, `sca/stack.py`, `sca/flutter/` | `os.walk`, extension-to-language map (43 extensions; 7 code languages: Python, JavaScript, TypeScript, PHP, Java, Kotlin, Dart, plus configuration, HTML pages and JSP and EJS templates; shell scripts and SQL dumps are read for secrets only; a backup copy such as `config.php.dist` is read as the original), binary/minified/size filters. Stack detection (`stack.detect`) from manifests and file names only: Next.js, Express, NestJS, Fastify, React, Vue, React Native, Node.js, Laravel, PHP, Django, Flask, FastAPI, Python, Spring, Java, Android, Kotlin, Flutter and app packages; shown before a scan and stored in `ScanResult.stack`. An app package is decoded instead (own readers for ZIP, binary and protobuf XML, `resources.arsc`, DEX, APK signatures, the Dart kernel and the AOT snapshot) into virtual files |
-| 2. Detect | `sca/engines/`, `sca/rules/`, `sca/flutter/checks.py` | Secrets: regex key formats (12 in the engine, 22 built-in credential rules: the 15 AI-provider key formats of `ai_keys.yaml`, the 2 Dart formats in `dart.yaml` and 5 others; 309 imported from Gitleaks and Betterleaks) + Shannon entropy. Pattern rules: 239 built-in YAML pattern rules + 56 imported (DevSkim, CodeQL Android adaptations) + your own (PyYAML, Python `re`) + learned rules; pages and templates also get the JavaScript rules inside their `<script>` code, and build scripts (`*.sh`) get the Flutter build rules that name them. 64 of the 261 built-in rules were written for the focused stacks: 19 for Kotlin (Android and Ktor, `kotlin.yaml`), 18 for Laravel (`php.yaml`), 15 for Express and 12 for Next.js (`javascript.yaml`). Python: `ast` module, taint analysis with function summaries. Flutter/Android: 52 structural checks of the manifest, network security config, Gradle, signing, Info.plist, build mode and Dart dependencies. Optional: Bandit, Opengrep/Semgrep, Gitleaks through `subprocess` + JSON |
+| 2. Detect | `sca/engines/`, `sca/rules/`, `sca/flutter/checks.py` | Secrets: regex key formats (12 in the engine, 28 built-in credential rules: the 15 AI-provider key formats of `ai_keys.yaml`, 6 contextual service-key rules in `maps_service_keys.yaml`, the 2 Dart formats in `dart.yaml` and 5 others; 309 imported from Gitleaks and Betterleaks) + Shannon entropy. Pattern rules: 239 built-in YAML pattern rules + 56 imported (DevSkim, CodeQL Android adaptations) + your own (PyYAML, Python `re`) + learned rules; pages and templates also get the JavaScript rules inside their `<script>` code, and build scripts (`*.sh`) get the Flutter build rules that name them. 64 of the 267 built-in rules were written for the focused stacks: 19 for Kotlin (Android and Ktor, `kotlin.yaml`), 18 for Laravel (`php.yaml`), 15 for Express and 12 for Next.js (`javascript.yaml`). Python: `ast` module, taint analysis with function summaries. Flutter/Android: 52 structural checks of the manifest, network security config, Gradle, signing, Info.plist, build mode and Dart dependencies. Optional: Bandit, Opengrep/Semgrep, Gitleaks through `subprocess` + JSON |
 | 3. Refine | `sca/learn/feedback.py`, `sca/engines/taint_lite.py` | Beta-posterior rule confidence and quarantine from your reviews; heuristic input tracing for JavaScript/TypeScript (Express, Next.js), PHP (Laravel), Java and Kotlin (Android intents, Ktor `call.parameters`, Kotlin string templates) and Dart |
 | 4. Merge | `sca/merge.py`, `sca/cwe.py` | Deduplication, noisy-OR confidence, CWE normalization, OWASP Top 10 (2021) mapping (plus OWASP Mobile Top 10 2024 and MASVS for apps), English/Arabic knowledge base, SHA-256 fingerprints |
 | 5. ML | `sca/ai/classifier.py` | scikit-learn: code tokenizer, TF-IDF 1-3-grams, logistic regression; retrained with reviewed lines |
@@ -354,8 +405,8 @@ Tests: `tests/test_ai_agent.py`.
 
 ### The rule set: built in, imported, learned, your own
 
-The tool ships 626 rules: 261 built in and 365 imported, or 295 pattern rules and 331
-secret rules (`kind: secret`); 599 are enabled by default. The catalog and default
+The tool ships 632 rules: 267 built in and 365 imported, or 295 pattern rules and 337
+secret rules (`kind: secret`); 605 are enabled by default. The catalog and default
 activation counts are generated from the current YAML files in
 [docs/RULES.md](docs/RULES.md), alongside 52 structural Flutter/Android checks.
 The [2026-11-27 upstream review](docs/UPSTREAM_RULES_2026_11_27.md) records pinned GitHub
@@ -366,6 +417,7 @@ overrides can change activation counts; they are not the shipped defaults.
 |---|---|
 | Project rules, including Android, Dart and client libraries | `sca/rules/*.yaml` |
 | Keys of AI providers (15 secret rules) | `sca/rules/ai_keys.yaml` |
+| Contextual maps/service keys (6 secret rules, including SambaNova) | `sca/rules/maps_service_keys.yaml` |
 | Microsoft DevSkim patterns | `sca/rules/imported/devskim.yaml` |
 | Gitleaks credential formats and compatible boundary handling | `sca/rules/imported/gitleaks*.yaml` |
 | Betterleaks provider formats and contextual credential patterns | `sca/rules/imported/betterleaks*.yaml` |

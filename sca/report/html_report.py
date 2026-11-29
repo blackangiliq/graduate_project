@@ -29,7 +29,7 @@ _SHOWN = {"kind", "name", "package", "version_name", "version_code", "min_sdk", 
           "debug_symbols", "dart_sources", "dex", "flutter_markers", "flags", "signing",
           "dependency_issues", "debug_manifests", "packages", "plugins", "permissions",
           "components", "endpoints", "tools", "warnings", "apis"}
-API_ROWS = 60            # rows of each list of the API and key inventory in the report
+API_ROWS = 60            # cap non-credential inventory lists; keys and probes stay complete
 API_PLACES = 5           # places named per item; the rest is counted
 _CATEGORY_TEXT = {"tunnel": "tunnel or test service", "webhook": "webhook", "app": "app server",
                   "backend": "cloud backend", "api": "third-party API",
@@ -110,7 +110,7 @@ p{margin:4px 0}
 .note{font-size:12.5px;color:var(--muted);margin-top:28px;border-top:1px solid var(--line);
 padding-top:12px}
 .app h3{font-size:14px;margin:18px 0 6px}
-.app td{overflow-wrap:anywhere}
+.app td{overflow-wrap:anywhere;white-space:pre-wrap}
 .app .kv th{width:190px;color:var(--muted);font-weight:600;font-size:13px}
 .app td.more{color:var(--muted);font-style:italic}
 @media print{body{background:#fff}details.f{break-inside:avoid}.filters{display:none}
@@ -328,6 +328,20 @@ def api_truncated(apis: Dict[str, Any]) -> str:
         "%s +%s" % (fact_text(name), fact_text(count)) for name, count in truncated.items())
 
 
+def api_check_note(apis: Dict[str, Any]) -> str:
+    visible = "Original values are shown." if apis.get("values_visible") else "Keys are masked."
+    counts = apis.get("check_summary")
+    if not isinstance(counts, dict):
+        return visible + " No live check results are recorded."
+    return visible + (
+        " Latest recorded checks: %(attempted)d attempted, %(succeeded)d succeeded, "
+        "%(denied)d denied, %(invalid)d rejected credentials, %(inconclusive)d inconclusive, "
+        "%(not_tested)d not attempted. Success describes the listed operation only; "
+        "public configuration is not proof of private data access."
+    ) % {name: int(counts.get(name) or 0) for name in
+         ("attempted", "succeeded", "denied", "invalid", "inconclusive", "not_tested")}
+
+
 def api_alerts(apis: Dict[str, Any]) -> List[Tuple[str, str]]:
     """The alerts of the inventory as (level, text): danger, warning or info."""
     out = []
@@ -348,23 +362,25 @@ def api_tables(apis: Dict[str, Any]) -> List[Tuple[str, List[str], List[List[str
             if isinstance(value, list) else []
 
     def value_text(value: Any) -> str:
+        if apis.get("values_visible") and isinstance(value, str):
+            return value  # Preserve PEM line breaks and exact retained credential text.
         return fact_text(value, limit=0 if apis.get("values_visible") else _MAX_TEXT)
 
     tables: List[Tuple[str, List[str], List[List[str]]]] = []
     keys = []
     danger = any(k.get("danger") for k in items("keys"))
     for k in items("keys"):
-        if k.get("dismissed"):          # dismissed by the reviewer after the scan
-            continue
+        if k.get("dismissed") and apis.get("values_visible") is not True:
+            continue  # Standard reports honor dismissal; explicit local exports retain every key.
         claims = k.get("claims") if isinstance(k.get("claims"), dict) else {}
         row = [fact_text(k.get("type")), fact_text(k.get("service")),
-               value_text(k.get("value")) or "-", fact_text(k.get("severity")),
+               value_text(k.get("value")) or "-", fact_text(k.get("severity")) + (" (dismissed)" if k.get("dismissed") else ""),
                "yes" if k.get("public") else "", _places(k),
                ", ".join("%s=%s" % (fact_text(a), fact_text(b)) for a, b in claims.items())
                or fact_text(k.get("used_by")), fact_text(k.get("advice_text"))]
         if danger:                     # the danger and the live test (sca/keyrisk.py)
             row[4:4] = [fact_text(k.get("danger")), fact_text(k.get("damage")),
-                        fact_text(k.get("live_test"))]
+                        value_text(k.get("live_test"))]
         keys.append(row)
     columns = ["Type", "Service", "Value", "Severity", "Public", "Places", "Details",
                "What to do"]
@@ -372,6 +388,13 @@ def api_tables(apis: Dict[str, Any]) -> List[Tuple[str, List[str], List[List[str
         columns[4:4] = ["Danger", "Damage", "Live test"]
     tables.append(("Keys, tokens and passwords" if apis.get("values_visible")
                    else "Keys, tokens and passwords (masked)", columns, keys))
+    tables.append(("Live check operations",
+                   ["Key / resource", "Service", "Operation", "HTTP", "Result", "Reason / scope", "Checked at"],
+                   [[value_text(p.get("key")), fact_text(p.get("service")),
+                     fact_text(p.get("operation")), fact_text(p.get("http_status")) or "-",
+                     fact_text(p.get("outcome")),
+                     fact_text(p.get("reason") or p.get("interpretation")),
+                     fact_text(p.get("checked_at"))] for p in items("check_probes")]))
     tables.append(("Server addresses", ["Address", "Service", "Kind", "TLS", "Alerts", "Places"],
                    [[value_text(e.get("url")), fact_text(e.get("service")) or "-",
                      _CATEGORY_TEXT.get(str(e.get("category")), fact_text(e.get("category"))),
@@ -402,23 +425,28 @@ def api_tables(apis: Dict[str, Any]) -> List[Tuple[str, List[str], List[List[str
     return [table for table in tables if table[2]]
 
 
+def api_display_rows(title: str, rows: List[List[str]]) -> List[List[str]]:
+    """Every retained key and its test appears in local reports, including long lists."""
+    return rows if title.startswith("Keys, tokens and passwords") or title == "Live check operations" else rows[:API_ROWS]
+
+
 def _apis_html(apis: Dict[str, Any]) -> str:
     level_color = {"danger": "critical", "warning": "medium", "info": "low"}
     alerts = "".join('<li style="color:var(--%s)">%s</li>' % (level_color[level], escape(text))
                      for level, text in api_alerts(apis))
-    note = ("Original values are shown; no address was contacted." if apis.get("values_visible")
-            else "Keys are masked; no address was contacted.")
+    note = api_check_note(apis)
     parts = ['<div class="sub">%s. %s</div>' % (escape(api_summary(apis)), escape(note))]
     if api_truncated(apis):
         parts.append('<div class="sub">%s</div>' % escape(api_truncated(apis)))
     if alerts:
         parts.append('<h3>Alerts</h3><ul class="alerts">%s</ul>' % alerts)
     for title, columns, rows in api_tables(apis):
+        displayed = api_display_rows(title, rows)
         body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % escape(cell) for cell in row)
-                       for row in rows[:API_ROWS])
-        if len(rows) > API_ROWS:
+                       for row in displayed)
+        if len(rows) > len(displayed):
             body += '<tr><td class="more" colspan="%d">and %d more</td></tr>' % (
-                len(columns), len(rows) - API_ROWS)
+                len(columns), len(rows) - len(displayed))
         parts.append("<h3>%s (%d)</h3><table><tr>%s</tr>%s</table>" % (
             escape(title), len(rows), "".join("<th>%s</th>" % escape(c) for c in columns), body))
     return '<h2>APIs and keys</h2><div class="card app">%s</div>' % "".join(parts)
@@ -444,6 +472,59 @@ def _app_html(facts: Dict[str, Any]) -> str:
     apis = facts.get("apis")
     return '<h2>%s</h2><div class="card app">%s</div>%s' % (
         title, "".join(parts), _apis_html(apis) if isinstance(apis, dict) else "")
+
+
+def _endpoint_checks_html(result: ScanResult) -> str:
+    """Keep each bounded HTTP response next to its evidence, as escaped text only."""
+    checks = getattr(result, "endpoint_checks", None)
+    if not isinstance(checks, dict) or not checks:
+        return ""
+    from ..api_probe import summarize
+    records = [item for item in checks.values() if isinstance(item, dict)]
+    counts = summarize(records)
+    parts = [
+        '<h2>Anonymous API and Firebase read checks</h2><div class="card">',
+        '<p>%d targets checked; %d HTTP request attempts including control requests; '
+        '%d responses with data or metadata; %d denied; %d empty; '
+        '%d missing; %d inconclusive; %d skipped.</p>' % (
+            counts["attempted"], counts["http_requests"], counts["succeeded"],
+            counts["auth_required"], counts["empty"], counts["missing"],
+            counts["inconclusive"], counts["skipped"]),
+        '<p>Latest saved result per target. Returned record counts describe the bounded '
+        'response, not the size of the database. Public access can be intentional; '
+        'HTTP success alone does not establish a vulnerability.</p>',
+    ]
+    for item in records:
+        risk = item.get("risk") if isinstance(item.get("risk"), dict) else {}
+        count = item.get("record_count")
+        fields = [
+            ("Status", item.get("status")), ("HTTP", item.get("http_status")),
+            ("Request sent", "yes" if item.get("attempted") else "no"),
+            ("Returned records", count if count is not None else "not established"),
+            ("Shallow child names", item.get("child_keys_returned")),
+            ("Storage object metadata", item.get("objects_returned")),
+            ("Exact request URL", item.get("request_url")),
+            ("HTTP request attempts including control", item.get("http_requests")),
+            ("Bytes read", item.get("bytes_read")),
+            ("Response truncated", "yes" if item.get("truncated") else "no"),
+            ("Discovery", item.get("provenance")), ("Source", item.get("source")),
+            ("Risk", "%s/10 %s" % (risk.get("score", "?"), risk.get("level", ""))),
+            ("Risk explanation", risk.get("reason")), ("Reason", item.get("reason")),
+            ("Scope", item.get("scope")), ("Checked at", item.get("checked_at")),
+        ]
+        rows = "".join('<tr><th>%s</th><td style="overflow-wrap:anywhere">%s</td></tr>' %
+                       (escape(label), escape(str(value))) for label, value in fields
+                       if value is not None and value != "")
+        title = "%s %s" % (item.get("method") or "GET", item.get("url") or "")
+        response = item.get("response_text")
+        body = (str(response) if response is not None else "No response body was retained.")
+        parts.append('<details style="margin:12px 0"><summary style="overflow-wrap:anywhere">'
+                     '%s — %s</summary><table>%s</table><h4>Returned response</h4>'
+                     '<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:480px;'
+                     'overflow:auto">%s</pre></details>' %
+                     (escape(title), escape(str(item.get("status") or "")), rows, escape(body)))
+    parts.append('</div>')
+    return "".join(parts)
 
 
 def _mobile_html(result: ScanResult) -> str:
@@ -595,6 +676,7 @@ def render_html(result: ScanResult) -> str:
   <div class="sub">%(total)d open findings%(fp_note)s</div></div>
 </div>
 %(app)s
+%(endpoint_checks)s
 <div class="grid" style="grid-template-columns:1fr 1fr">
  <div class="card"><h2 style="margin-top:0">OWASP Top 10 (2021)</h2>
   <table>%(owasp_rows)s</table></div>
@@ -622,6 +704,7 @@ false positives; AI reviews can be wrong. Verify findings before acting on them.
         "file_rows": file_rows or "<tr><td>None</td></tr>",
         "buttons": "".join(buttons), "findings": findings_html, "engine_rows": engine_rows,
         "version": __version__, "app": _app_html(result.app) if result.app else "",
+        "endpoint_checks": _endpoint_checks_html(result),
         "mobile": _mobile_html(result) if result.app.get("kind") else "",
     }
     # The page itself has no bidirectional controls: any in it came from a scanned file or

@@ -69,7 +69,7 @@ def _host_name(value: str) -> str:
 def _load_api() -> None:
     """Import the handler modules once, so that their routes are registered."""
     from . import api_core, api_keys, api_learning, api_rules, api_runtime, api_scans  # noqa: F401
-    from . import api_ai  # noqa: F401
+    from . import api_ai, api_endpoints  # noqa: F401
 
 
 class WebServer(ThreadingHTTPServer):

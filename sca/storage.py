@@ -16,7 +16,7 @@ import os
 import sqlite3
 import zlib
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
@@ -172,6 +172,47 @@ def _now() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _check_timestamp(record: Any, depth: int = 0) -> float:
+    """Compare retained evidence, including older pagination wrapper records."""
+    if not isinstance(record, dict) or depth > 5:
+        return 0.0
+    timestamp = record.get("checked_at")
+    if isinstance(timestamp, str) and timestamp:
+        try:
+            value = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            return value.replace(tzinfo=timezone.utc).timestamp() if value.tzinfo is None else value.timestamp()
+        except (ValueError, OverflowError, OSError):
+            pass
+    nested = [_check_timestamp(record.get("details"), depth + 1)]
+    children = record.get("results") or []
+    nested.extend(_check_timestamp(child, depth + 1) for child in (children if isinstance(children, list) else [])
+                  if isinstance(child, dict))
+    return max(nested, default=0.0)
+
+
+def _merge_checks(stored: Any, incoming: Any, removed=()) -> Dict[str, Any]:
+    """A stale scan snapshot cannot erase unrelated/newer request evidence."""
+    merged = dict(stored) if isinstance(stored, dict) else {}
+    for ref, record in (incoming.items() if isinstance(incoming, dict) else ()):
+        previous = merged.get(ref)
+        if not isinstance(previous, dict) or not isinstance(record, dict):
+            merged[ref] = record
+        elif _check_timestamp(record) >= _check_timestamp(previous):
+            # Equal-time updates can add migration/options metadata without dropping
+            # evidence fields another writer already retained for this operation.
+            merged[ref] = {**previous, **record}
+    for ref in removed:
+        merged.pop(ref, None)
+    # Kept records retain their superseded alias. A later stale snapshot must not
+    # resurrect that alias and double-count the same credential/resource check.
+    aliases = {record.get("legacy_ref") for ref, record in merged.items()
+               if isinstance(record, dict) and isinstance(record.get("legacy_ref"), str)
+               and record["legacy_ref"] != ref}
+    for ref in aliases:
+        merged.pop(ref, None)
+    return merged
+
+
 class Storage:
     def __init__(self, db_path: Optional[str] = None) -> None:
         self.path = str(db_path or data_dir() / "sca.db")
@@ -212,13 +253,23 @@ class Storage:
                              (result.scan_id, evidence))
         return result.scan_id
 
-    def update_scan(self, result: ScanResult) -> bool:
+    def update_scan(self, result: ScanResult, *, removed_key_refs=()) -> bool:
         """Write a saved scan again after it changed (key check results, reviews): its
         result and counts; the original evidence stays as it was. False if not saved."""
         if not result.scan_id:
             return False
         counts = result.counts()
         with self._connect() as conn:
+            # More than one UI process/entry can hold the same saved scan. Serialize
+            # read/merge/write so a key recheck cannot overwrite newer endpoint reads
+            # (or vice versa) from another cached snapshot.
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT result_json FROM scans WHERE id = ?", (result.scan_id,)).fetchone()
+            if row is None:
+                return False
+            stored = json.loads(row["result_json"])
+            result.key_checks = _merge_checks(stored.get("key_checks"), result.key_checks, removed_key_refs)
+            result.endpoint_checks = _merge_checks(stored.get("endpoint_checks"), result.endpoint_checks)
             cursor = conn.execute(
                 "UPDATE scans SET score = ?, grade = ?, critical = ?, high = ?, medium = ?, "
                 "low = ?, info = ?, result_json = ? WHERE id = ?",
@@ -278,7 +329,8 @@ class Storage:
             findings=[Finding.from_dict(f) for f in data.get("findings", [])],
             score=data.get("score", 100), grade=data.get("grade", "A"),
             ai=data.get("ai", {}), app=data.get("app", {}), stack=data.get("stack", {}),
-            key_checks=data.get("key_checks", {}), scan_id=scan_id)
+            key_checks=data.get("key_checks", {}),
+            endpoint_checks=data.get("endpoint_checks", {}), scan_id=scan_id)
         if row["evidence_size"] is not None:
             try:
                 result.decoded_files, result.visible_apis = _decode_evidence(row["evidence_payload"])

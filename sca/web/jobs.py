@@ -19,7 +19,7 @@ from typing import Any, Callable, Dict, List, Optional
 MAX_JOBS = 60             # finished jobs are forgotten, oldest first, beyond this number
 MAX_RUNNING = 4           # jobs that may run at the same time
 MAX_EVENTS = 4000         # events kept per job (a "file" event replaces the previous one)
-KINDS = ("scan", "learn", "bootstrap", "audit", "runtime", "keys")
+KINDS = ("scan", "learn", "bootstrap", "audit", "runtime", "keys", "endpoints")
 
 
 class JobCancelled(BaseException):

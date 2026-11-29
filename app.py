@@ -732,6 +732,13 @@ result: ScanResult = st.session_state.get("result")
 previews = result.decoded_files if result is not None else {}
 local_source_view = not HOSTED and st.get_option("server.address") in {"localhost", "127.0.0.1", "::1"}
 
+
+def scan_token(res) -> str:
+    """A per-scan identity that stays stable across reruns, unlike id() of inventory objects
+    that result.visible_apis rebuilds each run: the saved scan id when present, else the
+    session result's object id (which is stable because it lives in session_state)."""
+    return str(getattr(res, "scan_id", None) or id(res))
+
 # ------------------------------------------------------------------ main area
 # With a key, the open tab is remembered, and a button can open one (e.g. Open the rules).
 TAB_STATE = ({"key": intro.MAIN_TABS_KEY + lang, "on_change": "rerun"}
@@ -932,7 +939,13 @@ def browse_api_location(kind, item, pane) -> None:
         if isinstance(count, int) and len(places) < count:
             st.caption(t("%d recorded locations for %d occurrences.") % (len(places), count))
         path, line = places[0]
-        prefix = f"api_preview_{kind}_{id(result)}"
+        prefix = f"api_preview_{kind}_{scan_token(result)}"
+        # Key the selectbox to the item's content, not its object id: the inventory
+        # (result.visible_apis) is rebuilt on every rerun, so id(item) is not stable and the
+        # selection would be dropped on the next run. Object-id reuse also differs between
+        # CPython builds, which hid this on 3.12 but broke it on 3.10.
+        item_token = hashlib.blake2s(repr((kind, str(value), places)).encode(),
+                                     digest_size=8).hexdigest()
         if len(places) > 1:
             def place_label(loc):
                 address = "%s:%d" % (strip_bidi(loc[0]), loc[1])
@@ -943,7 +956,7 @@ def browse_api_location(kind, item, pane) -> None:
 
             place_labels = {loc: place_label(loc) for loc in places}
             path, line = st.selectbox(t("Recorded locations"), places, format_func=place_labels.get,
-                                      key=f"{prefix}_places_{id(item)}")
+                                      key=f"{prefix}_places_{item_token}")
         if not can_preview(path, line):
             st.code("%s:%d" % (strip_bidi(path), line), language="text")
             st.info(t("This location is outside the available preview.") if previews else
@@ -1011,7 +1024,7 @@ with tabs["Dashboard"]:
             with st.expander(app_panel.apis_title(apis, t), expanded=True):
                 app_panel.render_apis(apis, t, ltr, WIDE,
                                       key_locations=browse_key_locations if previews else None,
-                                      api_location=browse_api_location)
+                                      api_location=browse_api_location, scan_key=scan_token(result))
         cols = st.columns(6)
         cols[0].metric(t("Security score (grade %s)") % result.grade, "%d / 100" % result.score)
         for col, sev in zip(cols[1:], SEVERITIES[:4]):

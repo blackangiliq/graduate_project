@@ -215,7 +215,7 @@ def alert_text(alert: Mapping[str, Any], t: Text) -> str:
 def render_apis(apis: Mapping[str, Any], t: Text, ltr: Text, wide: Dict,
                 key_locations: Optional[Callable[
                     [List[Mapping[str, Any]], Optional[int], Any], None]] = None,
-                api_location: Optional[ApiLocation] = None
+                api_location: Optional[ApiLocation] = None, scan_key: str = ""
                 ) -> None:
     """Draw the API and key inventory (call it inside an expander)."""
     summary = apis.get("summary") if isinstance(apis.get("summary"), Mapping) else {}
@@ -262,15 +262,16 @@ def render_apis(apis: Mapping[str, Any], t: Text, ltr: Text, wide: Dict,
             st.caption(t("URL templates are shown exactly as stored, including placeholders. "
                          "Their final addresses require runtime values; finding a literal "
                          "does not prove a network request occurred."))
-        _api_rows("endpoints", endpoints, _endpoint_rows(endpoints, t), t, wide, api_location)
+        _api_rows("endpoints", endpoints, _endpoint_rows(endpoints, t), t, wide, api_location, scan_key)
     with tabs[1]:
         if key_locations is not None and keys:
             key_table, preview = st.columns([3, 2])
             with key_table:
-                selected = _key_rows(keys, t, wide, selectable=True, values_visible=values_visible)
+                selected = _key_rows(keys, t, wide, selectable=True, values_visible=values_visible,
+                                     scan_key=scan_key)
                 key_locations(keys, selected, preview)
         else:
-            _key_rows(keys, t, wide, values_visible=values_visible)
+            _key_rows(keys, t, wide, values_visible=values_visible, scan_key=scan_key)
     with tabs[2]:
         _rows([{t("Host"): str(h.get("host", "")), t("Service provider"): t(str(h.get("service") or "-")),
                 t("Kind"): t(CATEGORIES.get(str(h.get("category")), str(h.get("category", "")))),
@@ -283,20 +284,21 @@ def render_apis(apis: Mapping[str, Any], t: Text, ltr: Text, wide: Dict,
         call_rows = [{t("Method"): str(c.get("method", "")), t("Target"): str(c.get("target", "")),
                       t("Kind"): t(CALL_KINDS.get(str(c.get("kind")), str(c.get("kind", "")))),
                       t("Place"): places({"locations": [c]})} for c in calls]
-        _api_rows("calls", calls, call_rows, t, wide, api_location)
+        _api_rows("calls", calls, call_rows, t, wide, api_location, scan_key)
     with tabs[4]:
         st.caption(t("Parts of addresses kept as texts, such as /api/v1/login: a compiled app "
                      "keeps them even when the full address is put together at run time."))
         path_rows = [{t("Path"): str(p.get("path", "")), t("Alerts"): _alert_labels(p.get("alerts"), t),
                       t("Places"): places(p)} for p in paths]
-        _api_rows("paths", paths, path_rows, t, wide, api_location)
+        _api_rows("paths", paths, path_rows, t, wide, api_location, scan_key)
     with tabs[5]:
-        _config_rows(apis, config, t, wide, api_location)
+        _config_rows(apis, config, t, wide, api_location, scan_key)
     with tabs[6]:
         _api_rows("env", env,
                   [{t("File"): str(e.get("file", "")), t("Line"): e.get("line", ""),
                     t("Name"): str(e.get("name", "")), t("Value"): str(e.get("value", "")),
-                    t("Secret"): yes_no(e.get("secret"), t)} for e in env], t, wide, api_location)
+                    t("Secret"): yes_no(e.get("secret"), t)} for e in env], t, wide, api_location,
+                  scan_key)
     coverage = apis.get("coverage") or {}
     if coverage.get("context_lines_skipped"):
         st.info(t("%d long code lines were checked for literal URLs, but their API call expressions "
@@ -336,7 +338,7 @@ def _selectable_table(rows: List[Dict[str, Any]], wide: Dict, key: str) -> Optio
 
 
 def _api_rows(kind: str, items: List[Mapping[str, Any]], rows: List[Dict[str, Any]], t: Text,
-              wide: Dict, location: Optional[ApiLocation]) -> None:
+              wide: Dict, location: Optional[ApiLocation], scan_key: str = "") -> None:
     if not rows:
         st.caption(t("None."))
         return
@@ -344,7 +346,11 @@ def _api_rows(kind: str, items: List[Mapping[str, Any]], rows: List[Dict[str, An
         st.dataframe(pd.DataFrame(rows), hide_index=True, **wide)
         return
     table, preview = st.columns([3, 2])
-    key = f"decoded_inventory_{kind}_{id(items[0])}"
+    # Key the table to the scan, not to id(items[0]): the inventory is rebuilt on every rerun,
+    # so the object id is not stable (and its reuse differs between CPython versions), which
+    # would give the table a new key and drop the selection.
+    key = f"decoded_inventory_{kind}_{scan_key}"
+    remembered = f"{key}_row"
     with table:
         if TABLE_SELECTION:
             index = _selectable_table(rows, wide, key)
@@ -352,12 +358,19 @@ def _api_rows(kind: str, items: List[Mapping[str, Any]], rows: List[Dict[str, An
             st.dataframe(pd.DataFrame(rows), hide_index=True, **wide)
             index = st.selectbox(t(LIST_NAMES[kind]), range(len(rows)), index=None, key=key,
                                  format_func=lambda i: " · ".join(str(v) for v in rows[i].values()))
+    # st.dataframe reports its selection only on the rerun it triggers; a rerun started by the
+    # preview's own controls (the "Recorded locations" dropdown, Browse decoded files) clears it
+    # in some Streamlit versions. Remember the chosen row so the preview keeps showing it.
+    if index is None:
+        index = st.session_state.get(remembered)
+    else:
+        st.session_state[remembered] = index
     item = items[index] if index is not None and 0 <= index < len(items) else None
     location(kind, item, preview)
 
 
 def _key_rows(keys: List[Mapping[str, Any]], t: Text, wide: Dict, *, selectable: bool = False,
-              values_visible: bool = False
+              values_visible: bool = False, scan_key: str = ""
               ) -> Optional[int]:
     if not keys:
         st.caption(t("None."))
@@ -431,7 +444,7 @@ def _key_rows(keys: List[Mapping[str, Any]], t: Text, wide: Dict, *, selectable:
             or str(k.get("used_by") or ""),
             t("What to do"): t(str(k.get("advice_text", "")))})
     if selectable and TABLE_SELECTION:
-        return _selectable_table(rows[:MAX_ROWS], wide, f"decoded_inventory_keys_{id(keys[0])}")
+        return _selectable_table(rows[:MAX_ROWS], wide, f"decoded_inventory_keys_{scan_key}")
     _table(rows, wide)
     return None
 
@@ -448,7 +461,7 @@ def _endpoint_rows(endpoints: List[Mapping[str, Any]], t: Text) -> List[Dict[str
 
 
 def _config_rows(apis: Mapping[str, Any], config: List[Mapping[str, Any]], t: Text,
-                 wide: Dict, api_location: Optional[ApiLocation] = None) -> None:
+                 wide: Dict, api_location: Optional[ApiLocation] = None, scan_key: str = "") -> None:
     firebase = apis.get("firebase")
     if isinstance(firebase, Mapping) and firebase:
         labels = {"project_id": "Firebase project ID", "app_ids": "Firebase app ID",
@@ -516,7 +529,7 @@ def _config_rows(apis: Mapping[str, Any], config: List[Mapping[str, Any]], t: Te
                                         "sdk_client_identifier": "SDK client identifier"}.get(
                                             str(c.get("classification", "")), "Service configuration")),
                 t("Service provider"): t(str(c.get("service", ""))), t("Places"): places(c)}
-               for c in config], t, wide, api_location)
+               for c in config], t, wide, api_location, scan_key)
 
 
 # ------------------------------------------------------------------ values

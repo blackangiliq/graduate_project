@@ -1,0 +1,17 @@
+{
+  "schema": "typescript-maintainability/1",
+  "files": 30,
+  "skipped": 0,
+  "lines": 5745,
+  "classes": 1,
+  "functions": 706,
+  "documented": 15,
+  "annotated": 48,
+  "p90": 5,
+  "distribution": [
+    640,
+    38,
+    19,
+    9
+  ]
+}

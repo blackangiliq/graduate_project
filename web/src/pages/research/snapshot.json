@@ -1,0 +1,109 @@
+{
+  "experiments": [
+    {
+      "dataset": "Java",
+      "version": "1.3.0",
+      "revision": "db99977",
+      "source": "owasp_benchmark.json",
+      "cohort": "all",
+      "tp": 1200,
+      "fp": 522,
+      "fn": 215,
+      "tn": 803
+    },
+    {
+      "dataset": "Java",
+      "version": "1.3.0",
+      "revision": "db99977",
+      "source": "owasp_benchmark.json",
+      "cohort": "held_out",
+      "tp": 603,
+      "fp": 261,
+      "fn": 101,
+      "tn": 405
+    },
+    {
+      "dataset": "Python",
+      "version": "1.3.0",
+      "revision": "f129148",
+      "source": "owasp_benchmark.json",
+      "cohort": "all",
+      "tp": 346,
+      "fp": 159,
+      "fn": 106,
+      "tn": 619
+    },
+    {
+      "dataset": "Python",
+      "version": "1.3.0",
+      "revision": "f129148",
+      "source": "owasp_benchmark.json",
+      "cohort": "held_out",
+      "tp": 165,
+      "fp": 85,
+      "fn": 58,
+      "tn": 307
+    },
+    {
+      "dataset": "Java",
+      "version": "1.2.0",
+      "revision": "db99977",
+      "source": "owasp_benchmark_baseline.json",
+      "cohort": "all",
+      "tp": 473,
+      "fp": 213,
+      "fn": 942,
+      "tn": 1112
+    },
+    {
+      "dataset": "Python",
+      "version": "1.2.0",
+      "revision": "f129148",
+      "source": "owasp_benchmark_baseline.json",
+      "cohort": "all",
+      "tp": 265,
+      "fp": 115,
+      "fn": 187,
+      "tn": 663
+    },
+    {
+      "dataset": "Flutter",
+      "cohort": "internal",
+      "source": "flutter_results.json",
+      "version": "1.5.0",
+      "revision": null,
+      "tp": 59,
+      "fp": 0,
+      "fn": 1,
+      "tn": null
+    },
+    {
+      "dataset": "Web",
+      "cohort": "internal",
+      "source": "results.json",
+      "version": null,
+      "revision": null,
+      "tp": 61,
+      "fp": 5,
+      "fn": 3,
+      "tn": null
+    }
+  ],
+  "quality": {
+    "schema": "python-maintainability/1",
+    "files": 95,
+    "skipped": 0,
+    "lines": 38763,
+    "classes": 151,
+    "functions": 1654,
+    "documented": 692,
+    "annotated": 1590,
+    "p90": 16,
+    "distribution": [
+      1003,
+      328,
+      215,
+      108
+    ]
+  }
+}

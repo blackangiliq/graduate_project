@@ -872,11 +872,24 @@ danger, live test, and a detail row per key), the "Backend access without signin
 (Firebase)" table and the consent-gated "Test all N keys" button, App facts, Files,
 Runtime, Reports), **Rules** (the
 library and the guided five-step rule editor with the regex help window), **AI Lab** (the
-auditor, the learning queue with the coverage heat map, the provider settings), **History**
-and **Guide**. Texts are English in the code with Arabic in `web/src/i18n_ar.ts`; Arabic
+auditor, the learning queue with the coverage heat map, the provider settings), **History**,
+**Project evaluation** and **Guide**. Texts are English in the code with Arabic in `web/src/i18n_ar.ts`; Arabic
 switches the layout to right-to-left; light and dark themes. `?lang=ar`, `?theme=light|dark`
 and `?target=<path>` in the address set the language, the theme and the New scan path for a
 visit (`tools/ui_screenshots.py` uses them for the screenshots in `docs/images`).
+
+**Project evaluation** (`#/research`) reads two snapshots under `web/src/pages/research/`.
+`tools/research_snapshot.py` checks saved totals and carries only selected counts and
+provenance into `snapshot.json`, alongside structural measurements from `sca/`.
+`web/maintainability.mjs` parses `web/src/` into `typescript.json`. Both tools walk syntax
+trees without executing source files. The view calculates rates from counts and leaves
+undefined ratios blank in CSV. Opening a summary validates the JSON in browser memory and
+does not send it to the server.
+
+The same React component runs in [Research.html](Research.html). The standalone entry
+bundles the styles, React and the snapshots into one file, without the app shell or a
+server connection. [Build and verification](../web/README.md#project-evaluation) describes
+how to refresh both deliverables.
 
 **Security.** Every `/api/` request needs the header `X-SCA-Token`: a random token created
 at each start and written into the served `index.html` (only the health probe and the

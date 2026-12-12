@@ -531,9 +531,11 @@ pre.block { background: var(--surface-2); border: 1px solid var(--border); borde
 }
 @media (max-width: 760px) {
   .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .sidebar { flex-direction: row; overflow-x: auto; padding: 8px; border-inline-end: 0; border-bottom: 1px solid var(--border); }
-  .brand-name, .brand-sub, .nav-sep, .current-scan, .nav-foot { display: none; }
-  .nav-item { width: auto; }
+  .sidebar { flex-direction: row; align-items: center; overflow-x: auto; padding: 8px; border-inline-end: 0; border-bottom: 1px solid var(--border); }
+  .sidebar .brand { padding: 0 6px; }
+  .brand-name, .brand-sub, .nav-sep, .current-scan, .nav-foot .tiny { display: none; }
+  .nav-foot { margin: 0; padding: 0; flex: none; }
+  .nav-item { width: auto; white-space: nowrap; flex: none; }
   .page { padding: 16px; }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
 }

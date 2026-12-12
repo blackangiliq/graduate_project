@@ -20,6 +20,8 @@ in that scan. Local history stores the original evidence separately and restores
 reopening a scan. Legacy archives without evidence need one rescan to recover values.
 CLI output retains its existing masked representation.
 
+> **[دليل التقييم العلمي والمناقشة](docs/RESEARCH_AR.md)** · [العرض التفاعلي](docs/Research.html) — نزّل الملف وافتحه محليًا دون خادم أو اتصال بالإنترنت.
+>
 > وثيقة المشرف: **[docs/SUPERVISOR_AR.md](docs/SUPERVISOR_AR.md)** ([PDF](docs/SUPERVISOR_AR.pdf)، يُولَّد من ملف md، وعند الاختلاف فملف md هو المعتمد) ·
 > الدليل الكامل بالعربية: **[docs/GUIDE_AR.md](docs/GUIDE_AR.md)** ·
 > تشغيل المنصة على خادم: **[docs/DEPLOY_AR.md](docs/DEPLOY_AR.md)** ·
@@ -37,6 +39,28 @@ CLI output retains its existing masked representation.
 *The results overview of the web interface (`python -m sca ui`) after a scan of the
 deliberately vulnerable sample `samples/vulnerable_app`. More screenshots are in
 [The web interface](#the-web-interface).*
+
+## Project evaluation
+
+Open **Project evaluation** (`#/research`) or download [Research.html](docs/Research.html)
+using **Download raw file** on GitHub and open it locally. The standalone presentation starts
+in Arabic and has an English switch. It needs no server or installation.
+
+- **Experiment results** shows eight archived views across Java, Python, Flutter and Web.
+  Choose a dataset and version to see the counts behind each rate. The Java and Python
+  comparisons refer to versions 1.2.0 and 1.3.0. Internal samples have no true-negative count,
+  so the false positive rate is unavailable.
+- **Maintainability** shows separate Python and TypeScript/TSX summaries. It measures source
+  structure, documentation and explicit return types. Use **Open summary** to view a local
+  aggregate JSON file. [Build and verification](web/README.md#project-evaluation) covers how
+  to refresh the snapshots.
+
+<details>
+<summary>Preview the maintainability view</summary>
+
+![TypeScript function complexity and documentation coverage](docs/images/maintainability.png)
+
+</details>
 
 ## Quick start
 
@@ -96,6 +120,7 @@ bottom of the side navigation. Its pages:
 | **Rules** | The rule library (search, filters by language, origin and state, switch on or off, import and export) and a guided rule editor in five steps: what the rule finds; the pattern, in a coloured field that explains each part, with snippet buttons, **From an example…** (build a pattern from an example line) and **Ready patterns** (ready-made security patterns); vulnerable and safe example lines tested as you type, and **Run it on the open scan**; the texts the user reads; **Check the rule** (the full check) before saving. **Regex help** opens a window with the whole regular-expression syntax, recipes and good practice. |
 | **AI Lab** | **Auditor**: the AI gets the scan report and the analyzer's tools (overview, list and get findings, list and read files, search code, the API inventory, app facts, test a regex, check and propose rules, set verdicts, add findings). Changing verdicts, adding findings and turning on rules that pass every check each need your permission. **Learning**: the queue of proposed rules with approve and reject, learning from the open scan, from your reviews or for coverage gaps, and a coverage heat map (rules per language and weakness). **AI provider**: the provider settings, saved and tested. |
 | **History** | Saved scans with search, the score trend of each project, and delete. |
+| **Project evaluation** | Explore archived measurements by dataset and version, inspect Python and TypeScript maintainability summaries, export aggregate CSV or JSON, and print the selected view. Open `#/research` or open the local [offline presentation](docs/Research.html) directly in a browser. |
 | **Guide** | Quick start, every setting, writing rules, Flutter and APK, the diagrams, the command line, references and limits, and the documents of the repository. |
 
 **Address options.** `?lang=ar` (or `en`), `?theme=light` (or `dark`, `system`) and

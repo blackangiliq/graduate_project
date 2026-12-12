@@ -1,5 +1,6 @@
 // Inline icons (no icon font, no network). 24x24 stroke icons.
 const PATHS: Record<string, string> = {
+  print: "M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1",
   scan: "M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10",
   results: "M4 19h16M7 16V9M12 16V5M17 16v-4",
   rules: "M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4",

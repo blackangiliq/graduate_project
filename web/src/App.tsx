@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Icon, BrandMark } from "./icons";
 import { t } from "./i18n";
 import { useApp } from "./store";
@@ -8,6 +9,7 @@ import { RulesPage } from "./pages/RulesPage";
 import { AiPage } from "./pages/AiPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { GuidePage } from "./pages/GuidePage";
+import { ResearchPage } from "./pages/research/ResearchPage";
 
 const NAV = [
   { id: "scan", label: "New scan", icon: "scan" },
@@ -15,6 +17,7 @@ const NAV = [
   { id: "rules", label: "Rules", icon: "rules", feature: "rules" },
   { id: "ai", label: "AI Lab", icon: "spark", feature: "ai" },
   { id: "history", label: "History", icon: "history", feature: "history" },
+  { id: "research", label: "Project evaluation", icon: "flask" },
   { id: "guide", label: "Guide", icon: "guide" },
 ];
 
@@ -24,10 +27,19 @@ export function App() {
   const features = meta?.features || {};
   const visible = NAV.filter((item) => !item.feature || features[item.feature] !== false);
   const nextTheme = theme === "dark" ? "light" : theme === "light" ? "system" : "dark";
+  const navigation = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    // Keep the current destination visible in the horizontally scrolling mobile nav.
+    const bar = navigation.current;
+    if (bar && bar.scrollWidth > bar.clientWidth) {
+      bar.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [page, lang, meta]);
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label={t("Main")}>
+      <nav ref={navigation} className="sidebar" aria-label={t("Main")}>
         <div className="brand">
           <BrandMark />
           <div>
@@ -66,6 +78,7 @@ export function App() {
         {page === "rules" && <RulesPage ruleId={route[1]} />}
         {page === "ai" && <AiPage tab={route[1] || "auditor"} />}
         {page === "history" && <HistoryPage />}
+        {page === "research" && <ResearchPage />}
         {page === "guide" && <GuidePage doc={route[1]} />}
       </main>
       <div className="toasts" aria-live="polite">

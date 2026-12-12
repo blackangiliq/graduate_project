@@ -30,13 +30,36 @@ works without `@types/react`.
 | `src/pages/RulesPage.tsx` + `rules/` | the rule library and the guided rule editor: coloured pattern field with explanations, snippets, "build from an example", live tests, the regex help window |
 | `src/pages/AiPage.tsx` | the AI auditor (tool calls shown step by step, permissions), the learning queue, the provider settings |
 | `src/pages/HistoryPage.tsx`, `GuidePage.tsx` | saved scans with score trends; the documents |
+| `src/pages/research/` | aggregate evaluation data, static maintainability summaries and the printable bilingual view |
+
+## Project evaluation
+
+Use `#/research` in the app or open the local file [Research.html](../docs/Research.html) in a browser.
+The offline build starts in Arabic. It includes no saved scan, account information or live API calls.
+The charts reflect archived experiment versions and the two source snapshots from build time.
+See the [Arabic methodology](../docs/RESEARCH_AR.md) for scope, limitations and the demonstration.
+
+From the repository root, refresh the aggregate inputs after changing the corresponding sources.
+Run `npm --prefix web ci` once to install the pinned front-end dependencies. The tests
+use Node.js type stripping and were verified with Node 22.22.2. For read-only checks run
+`python -m tools.research_snapshot --check` and `node web/maintainability.mjs --check`.
+
+```sh
+python -m tools.research_snapshot
+node web/maintainability.mjs --snapshot
+python -m pytest -q tests/test_research.py
+npm --prefix web run test:research
+npm --prefix web run check
+npm --prefix web run research:offline
+npm --prefix web run build
+```
 
 ## Address options
 
 The page is chosen after `#/` (hash routes): `#/scan`, `#/results/<scan id>` with
 `/overview`, `/findings`, `/apis`, `/app`, `/files`, `/runtime` or `/reports`,
 `#/rules/<rule id>` and `#/rules/new`, `#/ai/auditor`, `#/ai/learning`, `#/ai/provider`,
-`#/history`, `#/guide/<page>`. Three query parameters before the `#` set this visit:
+`#/history`, `#/research`, `#/guide/<page>`. Three query parameters before the `#` set this visit:
 
 | Parameter | Effect |
 | --- | --- |

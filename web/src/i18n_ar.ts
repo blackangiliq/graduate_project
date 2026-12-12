@@ -1,5 +1,6 @@
 // Arabic text of the interface, keyed by the English text in the code.
 export const AR: Record<string, string> = {
+  "Project evaluation": "التقييم العلمي",
   "Main": "القائمة الرئيسية",
   "Secure Code Analyzer": "محلّل الكود الآمن",
   "Android & web security": "أمان تطبيقات Android والويب",
